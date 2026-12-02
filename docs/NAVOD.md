@@ -7,8 +7,10 @@ Sdílet → **Přidat na plochu**. Data (hry, statistiky, kalibrace) zůstávaj�
 
 ## Postup u terče
 1. Telefon na stativ vedle terče (ideálně 1–1,5 m, mírně pod úrovní středu), terč ať vyplní co nejvíc záběru.
-2. **Kamera a kalibrace** → přetáhnout 5 bodů (průsečíky vnějšího drátu double s dráty 20|1, 6|10, 3|19, 11|14 a střed bullu).
-   Žlutá síť musí sedět na dráty. Při tažení se ukáže lupa. **Uložit kalibraci.**
+2. **Kamera a kalibrace** → vytáhnout šipky → **Najít terč automaticky** (poprvé se spustí samo).
+   Žlutá síť musí sedět na dráty a číslo 20 u dvacítky; když je jinde, otočit tlačítky ↺/↻.
+   Když automatika terč nenajde: přetáhnout 5 bodů ručně (průsečíky vnějšího drátu double s dráty 20|1, 6|10, 3|19, 11|14
+   a střed bullu), při tažení se ukáže lupa, a **Uložit kalibraci.**
 3. Terč musí být prázdný → případně „Terč je prázdný“.
 4. Nová hra → hráči → Začít. Šipky se zapisují samy, po vytažení šipek se přepne hráč.
 5. Chyba? Klepnout na hod (políčko 1–3) a opravit klepnutím na terč nebo klávesnicí (⌨). „Zpět“ vrací poslední krok.

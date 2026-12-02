@@ -31,6 +31,7 @@ Jen pro autora (Robert), ne do App Store.
 | Délka kol (2. 12.) | Přepínač „Délka (kol)“ u her kromě X01: Kriket (bez limitu/15/20/25), Around the Clock a Doublové kolečko, Parchís, Killer (bez limitu/10/15/20), 121 a Náhodná zavření (10/20/30), Shanghai a Sčítání jako dřív. Bob's 27 a Halve-It mají délku danou pravidly. Po limitu vyhrává nejlepší skóre. |
 | Nové hry (2. 12.) | Podle doporučení přidány **Killer** (vlastní číslo, double = zabiják, doubly soupeřů berou životy), **121** (9 šipek na zavření, úspěch +1, neúspěch −1) a **Náhodná zavření** (náhodný zbytek v rozsahu, 3 šipky). **Cut-throat kriket** je volba „Body“ u Kriketu. |
 | Doublové kolečko (2. 12.) | Volba **pořadí**: 1 → 20, po terči dokola (20, 1, 18, 4 …) nebo náhodně – výchozí je po terči dokola (přání 2. 12.). Volba **šipek na double**: dokud netrefím / 3 / 6 / 9; po vyčerpání se jde na další double. S limitem hra končí, až dohrají všichni, vyhrává víc zásahů a ve statistikách se sleduje úspěšnost v %. |
+| Automatická kalibrace (2. 12.) | Přání: aplikace sama pozná obvod terče. Tlačítko **Najít terč automaticky** (poprvé se spustí samo): najde červeno-zelené prstence, dráty mezi výsečemi a dopočítá body; 20 = červená výseč nejblíž nahoře, takže telefon má stát zhruba rovně (do ~15°), jinak síť otočit tlačítky ↺/↻. Ruční tažení bodů zůstává na doladění. Na simulaci 39/40 záběrů s chybou pod 1 px (různé úhly, šipky v terči, šero, barevné věci kolem); na skutečné kameře zatím neověřeno. |
 | Terč (2. 12.) | Trochu **3D** a ať vypadá jako **skutečný sisalový terč** (struktura vláken, kovové dráty, stín). |
 | Písmo (2. 12.) | Původní písmo „nic moc“ → SF Pro / SF Rounded na iPhonu (záložní Inter), čísla zaoblená tabulková. Žádná emoji, vlastní čárové ikony. |
 
@@ -48,4 +49,3 @@ Jen pro autora (Robert), ne do App Store.
 ## Nápady bez verdiktu (Claude)
 - Killer, Cricket tactics, 121 checkout trénink, Catch 40.
 - Export statistik.
-- Automatické nalezení terče bez ručních bodů.

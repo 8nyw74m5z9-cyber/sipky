@@ -7,6 +7,7 @@ import { saveGame, knownPlayers, playerStats, removeRecord, loadHistory, deleteP
 import { Link } from './net.js';
 import { SimWorld, SimCamera } from './sim.js';
 import { applyLens } from './lens.js';
+import { autoCalibrate, grabForAutocal } from './autocal.js';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -535,8 +536,10 @@ async function renderCalib() {
     ${camRole ? `<div class="camrole glass"><div>${esc(linkStatus)}</div><div class="rinfo">${esc(remoteInfo)}</div></div>` : ''}
     <div class="calwrap"><canvas id="calc"></canvas><div class="calmsg" id="calmsg">Spouštím kameru…</div></div>
     <div class="calstatus" id="calstatus"></div>
-    <p class="help">Přetáhni 5 bodů na terči: průsečíky <b>vnějšího drátu double</b> s dráty mezi výsečemi <b>20|1, 6|10, 3|19, 11|14</b> a <b>střed bullu</b>. Žlutá síť musí sedět na dráty terče. Pak ulož.</p>
-    <div class="row"><button class="btn primary" data-act="calsave">Uložit kalibraci</button><button class="btn" data-act="calreset">Výchozí body</button><button class="btn" data-act="calempty">Terč je prázdný</button></div>
+    <div class="row"><button class="btn primary" data-act="calauto">${I.target}<span>Najít terč automaticky</span></button></div>
+    <p class="help">Vytáhni šipky a ťukni na <b>Najít terč automaticky</b>. Žlutá síť musí sedět na dráty terče a číslo <b>20</b> být u dvacítky – když je jinde, otoč síť šipkami. Jde to i ručně: přetáhni 5 bodů (průsečíky <b>vnějšího drátu double</b> s dráty <b>20|1, 6|10, 3|19, 11|14</b> a <b>střed bullu</b>) a ulož.</p>
+    <div class="row"><button class="btn small" data-act="calrot" data-d="-36">↺ Otočit</button><button class="btn small" data-act="calrot" data-d="36">Otočit ↻</button></div>
+    <div class="row"><button class="btn" data-act="calsave">Uložit kalibraci</button><button class="btn" data-act="calreset">Výchozí body</button><button class="btn" data-act="calempty">Terč je prázdný</button></div>
     ${settings.source === 'sim' ? `<div class="row"><button class="btn small" data-act="calsim">Auto (simulace)</button><button class="btn small" data-act="simthrow">${I.target}<span>Hod</span></button><button class="btn small" data-act="simclear">${I.pull}<span>Vytáhnout</span></button></div>` : ''}
     <div class="opt"><span>Zdroj</span><div class="seg"><button class="${settings.source === 'camera' ? 'sel' : ''}" data-act="src" data-v="camera">Kamera</button><button class="${settings.source === 'sim' ? 'sel' : ''}" data-act="src" data-v="sim">Simulace</button></div></div>
     <div class="opt"><span>Kamera</span><select id="camsel"><option value="">Zadní (výchozí)</option></select></div>
@@ -563,7 +566,10 @@ async function renderCalib() {
   document.getElementById('sens').oninput = e => { cal.sens = +e.target.value; cam.det.sens = cal.sens; LS.set('sipky.cal', cal); };
   setupCalCanvas();
   updateCalibStatus();
+  // poprvé (ještě nezkalibrováno) zkusí terč najít sám, až se kamera ustálí
+  if (cal && cal.fresh && !calAutoTried) { calAutoTried = true; setTimeout(() => { if (screen === 'calib') actions.calauto(true); }, 1200); }
 }
+let calAutoTried = false;
 function applyCal() {
   LS.set('sipky.cal', cal);
   const wasRunning = cam.running;
@@ -785,6 +791,26 @@ const actions = {
   calback: () => go(game && !game.over ? 'game' : 'home'),
   calsave: () => { delete cal.fresh; applyCal(); toast('Kalibrace uložena'); updateCalibStatus(); if (role === 'camera') sendCamStatus(); },
   calreset: () => { cal.pts = defaultCalPoints(cam.srcW, cam.srcH); LS.set('sipky.cal', cal); },
+  calauto: quiet => {
+    if (!cam || !cam.source) { toast('Kamera neběží'); return; }
+    if (sim && !cam.running) sim.render();
+    const r = autoCalibrate(grabForAutocal(cam.source));
+    if (r.ok) {
+      cal.pts = r.pts; delete cal.fresh; applyCal(); updateCalibStatus();
+      if (role === 'camera') sendCamStatus();
+      toast('Terč nalezen – zkontroluj, že síť sedí na drátech', 3500);
+    } else {
+      if (r.pts) { cal.pts = r.pts; LS.set('sipky.cal', cal); }
+      if (quiet !== true || r.pts) toast(r.msg, 4000);
+    }
+  },
+  calrot: el => {
+    // otočí síť o dvě výseče (barvy musí dál sedět), když automatika vybrala špatnou dvacítku
+    const d = +el.dataset.d, Hb = solveH(CAL_POINTS.map(p => p.b), cal.pts);
+    if (!Hb) return;
+    cal.pts = CAL_POINTS.map(p => { const r = Math.hypot(...p.b); const a = Math.atan2(p.b[0], -p.b[1]) * 180 / Math.PI; return apply(Hb, ...(r ? pointAt(r, a + d) : p.b)); });
+    if (cal.fresh) LS.set('sipky.cal', cal); else applyCal();
+  },
   calempty: () => { if (cam) cam.det.markEmpty(); toast('Prázdný terč zapamatován'); },
   calsim: () => { if (sim) { cal.pts = sim.calibPoints(1); delete cal.fresh; applyCal(); toast('Zkalibrováno'); } },
   src: el => { settings.source = el.dataset.v; saveSettings(); stopCamera(); cal = LS.get('sipky.cal', null); if (cal && (!!cal.sim) !== (settings.source === 'sim')) cal = null; if (cam) cam.cal = null; renderCalib(); },
