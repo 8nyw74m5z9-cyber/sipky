@@ -66,11 +66,18 @@ export class CameraUnit {
     this.zWant = z;
     if (this.zBusy) return true;
     this.zBusy = true;
+    let ok = true;
     try {
-      while (this.zWant != null) { const v = this.zWant; this.zWant = null; await t.applyConstraints({ advanced: [{ zoom: v }] }); }
-      return true;
-    } catch { return false; } finally { this.zBusy = false; }
+      while (this.zWant != null) {
+        const v = this.zWant; this.zWant = null;
+        // Safari bere zoom někdy jen přímo, jinde jen v „advanced“ – zkusit obojí
+        try { await t.applyConstraints({ zoom: v }); } catch { await t.applyConstraints({ advanced: [{ zoom: v }] }); }
+      }
+    } catch { ok = false; } finally { this.zBusy = false; }
+    return ok;
   }
+  // skutečný zoom podle kamery (kontrola, že se změna opravdu projevila)
+  zoomNow() { const t = this.stream && this.stream.getVideoTracks()[0]; const s = t && t.getSettings ? t.getSettings() : {}; return s.zoom ?? null; }
 
   useSource(el, preGrab) {
     this.stopVideo();

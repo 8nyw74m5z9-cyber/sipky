@@ -591,10 +591,17 @@ function setupZoom() {
   zr.innerHTML = `<span>Zoom kamery <b id="zoomv">${val.toFixed(1)}×</b></span><input type="range" id="zoom" min="${z.min}" max="${max}" step="${z.step}" value="${val}">`;
   const inp = zr.querySelector('input');
   inp.oninput = () => { document.getElementById('zoomv').textContent = (+inp.value).toFixed(1) + '×'; cam.setZoom(+inp.value); };
-  inp.onchange = () => {
+  inp.onchange = async () => {
     settings.zoom = +inp.value; saveSettings();
-    toast('Zoom změněn – hledám terč znovu');
-    setTimeout(() => { if (screen === 'calib') actions.calauto(); }, 900);
+    const ok = await cam.setZoom(+inp.value);
+    await new Promise(r => setTimeout(r, 700));
+    const now = cam.zoomNow();
+    if (!ok || (now != null && Math.abs(now - inp.value) > 0.15)) {
+      toast(`Kamera zoom nepřijala (je ${now != null ? now.toFixed(1) + '×' : '?'}). Zkus v „Kamera“ teleobjektiv.`, 4500);
+      return;
+    }
+    toast(`Zoom ${(now ?? +inp.value).toFixed(1)}× – hledám terč znovu`);
+    setTimeout(() => { if (screen === 'calib') actions.calauto(); }, 400);
   };
 }
 function applyCal() {
@@ -611,7 +618,7 @@ function updateCalibStatus() {
   if (cam && cam.ready && cam.running) parts.push(`Detekce běží (${cam.fps} sn/s)`);
   else if (cal && cal.fresh) parts.push('Nastav body a ulož kalibraci');
   if (cam && cam.srcW && settings.source === 'camera') parts.push(`${esc(cam.label || 'kamera')} ${cam.srcW}×${cam.srcH}`);
-  if (cam && cam.camInfo) parts.push(`~${Math.round(Math.hypot(...cam.camInfo.C) / 10)} cm od terče`);
+  if (cam && cam.camInfo && cal && !cal.fresh) parts.push(`~${Math.round(Math.hypot(...cam.camInfo.C) / 10)} cm od terče`);
   if (lastCamText) parts.push(`poslední: <b>${esc(lastCamText)}</b>`);
   el.innerHTML = parts.join(' · ');
   const ri = document.querySelector('.rinfo'); if (ri) ri.textContent = remoteInfo;
