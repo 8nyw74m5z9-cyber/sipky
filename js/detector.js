@@ -1,0 +1,331 @@
+// Detekce šipek z rozdílu snímků. Pracuje nad výřezem obrazu (canvas cw x ch),
+// pro každý pixel zná souřadnice na terči (bx, by v mm).
+export class Detector {
+  constructor() {
+    this.sens = 0.5;
+    this.tipExtend = 1.5; // mm, hrot je kousek zabodnutý
+    this.stableFrames = 3;
+  }
+
+  get T() { return Math.round(16 + (1 - this.sens) * 34); }
+
+  // map(i, j) -> [bx, by] pro střed pixelu výřezu; foot = poloha kamery promítnutá na rovinu terče (mm) nebo null
+  configure(cw, ch, map, foot) {
+    this.cw = cw; this.ch = ch; this.n = cw * ch; this.foot = foot;
+    const n = this.n;
+    this.bx = new Float32Array(n); this.by = new Float32Array(n);
+    const roi = [], roiSub = [];
+    let boardPix = 0;
+    for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
+      const k = j * cw + i;
+      const [x, y] = map(i + 0.5, j + 0.5);
+      this.bx[k] = x; this.by[k] = y;
+      const r = Math.hypot(x, y);
+      if (!(r < 240)) continue;
+      roi.push(k);
+      if ((i & 1) === 0 && (j & 1) === 0) roiSub.push(k);
+      if (r < 170) boardPix++;
+    }
+    this.roi = Int32Array.from(roi);
+    this.roiSub = Int32Array.from(roiSub);
+    this.boardPix = Math.max(1, boardPix);
+    this.mask = new Uint8Array(n);
+    this.grp = new Uint8Array(n);
+    this.tmp = new Uint8Array(n);
+    this.lab = new Int32Array(n);
+    this.minArea = Math.max(15, Math.round(this.boardPix * 0.0012));
+    this.motionMin = Math.max(6, Math.round(this.roiSub.length * 0.0008));
+    this.reset();
+  }
+
+  reset() {
+    this.ref = null; this.prev = null; this.empty = null;
+    this.stable = 0; this.sawMotion = false; this.lastEv = null; this.lastDebug = null;
+  }
+
+  // nastaví současný snímek jako prázdný terč
+  markEmpty() { this.wantEmpty = true; }
+
+  meanRGB(img) {
+    let r = 0, g = 0, b = 0;
+    const s = this.roiSub;
+    for (let k = 0; k < s.length; k++) { const p = s[k] * 4; r += img[p]; g += img[p + 1]; b += img[p + 2]; }
+    const n = s.length || 1;
+    return [r / n, g / n, b / n];
+  }
+
+  process(px) {
+    if (!this.ref) {
+      this.ref = px.slice(); this.prev = px.slice(); this.empty = px.slice();
+      this.refMean = this.prevMean = this.emptyMean = this.meanRGB(px);
+      return null;
+    }
+    const T = this.T, m = this.meanRGB(px);
+    const o0 = m[0] - this.prevMean[0], o1 = m[1] - this.prevMean[1], o2 = m[2] - this.prevMean[2];
+    let moving = 0;
+    const s = this.roiSub, prev = this.prev;
+    for (let k = 0; k < s.length; k++) {
+      const p = s[k] * 4;
+      const d = Math.max(Math.abs(px[p] - prev[p] - o0), Math.abs(px[p + 1] - prev[p + 1] - o1), Math.abs(px[p + 2] - prev[p + 2] - o2));
+      if (d > T) moving++;
+    }
+    this.prev.set(px); this.prevMean = m;
+    this.motion = moving;
+    if (this.wantEmpty) {
+      this.wantEmpty = false;
+      this.ref.set(px); this.empty.set(px); this.refMean = this.emptyMean = m;
+      return null;
+    }
+    if (moving > this.motionMin) { this.stable = 0; this.sawMotion = true; return null; }
+    this.stable++;
+    if (this.sawMotion && this.stable >= this.stableFrames) {
+      this.sawMotion = false;
+      return this.analyze(px, m, true);
+    }
+    if (!this.sawMotion && this.stable % 40 === 0) return this.analyze(px, m, false);
+    return null;
+  }
+
+  diffMask(px, base, baseMean, m, T, out) {
+    const o0 = m[0] - baseMean[0], o1 = m[1] - baseMean[1], o2 = m[2] - baseMean[2];
+    out.fill(0);
+    const roi = this.roi;
+    let cnt = 0;
+    for (let k = 0; k < roi.length; k++) {
+      const i = roi[k], p = i * 4;
+      const d = Math.max(Math.abs(px[p] - base[p] - o0), Math.abs(px[p + 1] - base[p + 1] - o1), Math.abs(px[p + 2] - base[p + 2] - o2));
+      if (d > T) { out[i] = 1; cnt++; }
+    }
+    return cnt;
+  }
+
+  analyze(px, m, hadMotion) {
+    const T = this.T, cw = this.cw, ch = this.ch, n = this.n;
+    const mask = this.mask, grp = this.grp, tmp = this.tmp, lab = this.lab;
+    this.diffMask(px, this.ref, this.refMean, m, T, mask);
+    // odstranit osamocené pixely (tenké čáry zůstanou)
+    tmp.set(mask);
+    for (let j = 1; j < ch - 1; j++) for (let i = 1; i < cw - 1; i++) {
+      const k = j * cw + i;
+      if (!tmp[k]) continue;
+      const nb = tmp[k - 1] + tmp[k + 1] + tmp[k - cw] + tmp[k + cw] + tmp[k - cw - 1] + tmp[k - cw + 1] + tmp[k + cw - 1] + tmp[k + cw + 1];
+      if (nb < 2) mask[k] = 0;
+    }
+    // seskupení: dilatace 2x
+    grp.set(mask);
+    for (let it = 0; it < 2; it++) {
+      tmp.set(grp);
+      for (let j = 1; j < ch - 1; j++) for (let i = 1; i < cw - 1; i++) {
+        const k = j * cw + i;
+        if (tmp[k]) continue;
+        if (tmp[k - 1] | tmp[k + 1] | tmp[k - cw] | tmp[k + cw] | tmp[k - cw - 1] | tmp[k - cw + 1] | tmp[k + cw - 1] | tmp[k + cw + 1]) grp[k] = 1;
+      }
+    }
+    // komponenty
+    lab.fill(0);
+    const comps = [];
+    const stack = [];
+    let L = 0;
+    for (let k = 0; k < n; k++) {
+      if (!grp[k] || lab[k]) continue;
+      L++;
+      const pix = [];
+      stack.push(k); lab[k] = L;
+      while (stack.length) {
+        const q = stack.pop();
+        if (mask[q]) pix.push(q);
+        const qi = q % cw, qj = (q - qi) / cw;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+          const ni = qi + di, nj = qj + dj;
+          if (ni < 0 || nj < 0 || ni >= cw || nj >= ch) continue;
+          const r = nj * cw + ni;
+          if (grp[r] && !lab[r]) { lab[r] = L; stack.push(r); }
+        }
+      }
+      if (pix.length) comps.push(pix);
+    }
+    const sig = comps.filter(c => c.length >= this.minArea).sort((a, b) => b.length - a.length);
+    const total = sig.reduce((s, c) => s + c.length, 0);
+    let ev = null;
+    if (sig.length) {
+      // vytažení? změněné pixely teď odpovídají prázdnému terči
+      const e = this.empty, em = this.emptyMean;
+      const o0 = m[0] - em[0], o1 = m[1] - em[1], o2 = m[2] - em[2];
+      let match = 0, cnt = 0;
+      for (const c of sig) for (let t = 0; t < c.length; t += 2) {
+        const p = c[t] * 4; cnt++;
+        const d = Math.max(Math.abs(px[p] - e[p] - o0), Math.abs(px[p + 1] - e[p + 1] - o1), Math.abs(px[p + 2] - e[p + 2] - o2));
+        if (d <= T) match++;
+      }
+      const removal = cnt > 0 && match / cnt > 0.6;
+      if (removal) {
+        if (hadMotion) {
+          const ed = this.diffMask(px, e, em, m, T, tmp);
+          ev = { type: ed / this.roi.length < 0.012 ? 'takeout' : 'change' };
+        }
+      } else if (total < 0.15 * this.boardPix && sig[0].length >= 0.45 * total) {
+        // šipka se může rozpadnout (tmavý dřík na tmavém poli) – přidat kusy ležící na stejné přímce
+        const small = comps.filter(c => c.length >= Math.max(6, this.minArea / 5));
+        ev = this.dartFrom(this.collinear(small, sig[0]), px);
+      } else if (hadMotion && total > 0.02 * this.boardPix) {
+        ev = { type: 'change' };
+      }
+    }
+    this.ref.set(px); this.refMean = m;
+    if (ev && ev.type === 'takeout') { this.empty.set(px); this.emptyMean = m; }
+    this.lastDebug = { comps: sig.length, total, ev };
+    if (ev) this.lastEv = ev;
+    return ev;
+  }
+
+  collinear(comps, main) {
+    const cw = this.cw;
+    const pca = (pix) => {
+      let mx = 0, my = 0;
+      for (const k of pix) { mx += k % cw; my += (k / cw) | 0; }
+      mx /= pix.length; my /= pix.length;
+      let sxx = 0, sxy = 0, syy = 0;
+      for (const k of pix) { const x = k % cw - mx, y = ((k / cw) | 0) - my; sxx += x * x; sxy += x * y; syy += y * y; }
+      const th = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+      return { mx, my, ux: Math.cos(th), uy: Math.sin(th) };
+    };
+    // vlastnosti každého kusu: střed, osa, protáhlost, délka
+    const info = new Map();
+    const inf = c => {
+      if (info.has(c)) return info.get(c);
+      const a = pca(c);
+      let t0 = Infinity, t1 = -Infinity, w = 0;
+      for (const k of c) {
+        const dx = k % cw - a.mx, dy = ((k / cw) | 0) - a.my;
+        const t = dx * a.ux + dy * a.uy; t0 = Math.min(t0, t); t1 = Math.max(t1, t);
+        w += Math.abs(-dx * a.uy + dy * a.ux);
+      }
+      w = w / c.length;
+      const r = { ...a, span: t1 - t0, elong: (t1 - t0) / Math.max(1, 4 * w) };
+      info.set(c, r); return r;
+    };
+    // c leží na prodloužené ose protáhlého kusu s?
+    const onAxis = (s, c) => {
+      const a = inf(s), b = inf(c);
+      if (a.elong < 1.8 || a.span < 8) return false;
+      const dx = b.mx - a.mx, dy = b.my - a.my;
+      const along = Math.abs(dx * a.ux + dy * a.uy), perp = Math.abs(-dx * a.uy + dy * a.ux);
+      return perp < 6 + 0.12 * along && along < a.span * 0.5 + Math.max(a.span * 1.5, 40);
+    };
+    const set = [main];
+    let added = true;
+    while (added) {
+      added = false;
+      for (const c of comps) {
+        if (set.includes(c)) continue;
+        if (set.some(s => onAxis(s, c) || onAxis(c, s))) { set.push(c); added = true; }
+      }
+    }
+    return [].concat(...set);
+  }
+
+  dartFrom(pix, px) {
+    const cw = this.cw, bx = this.bx, by = this.by;
+    let mx = 0, my = 0;
+    for (const k of pix) { mx += k % cw; my += (k / cw) | 0; }
+    mx /= pix.length; my /= pix.length;
+    let sxx = 0, sxy = 0, syy = 0;
+    for (const k of pix) { const x = k % cw - mx, y = ((k / cw) | 0) - my; sxx += x * x; sxy += x * y; syy += y * y; }
+    const th = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+    const ux = Math.cos(th), uy = Math.sin(th);
+    let tmin = Infinity, tmax = -Infinity;
+    const ts = new Float32Array(pix.length);
+    pix.forEach((k, i) => { const t = (k % cw - mx) * ux + (((k / cw) | 0) - my) * uy; ts[i] = t; if (t < tmin) tmin = t; if (t > tmax) tmax = t; });
+    const len = tmax - tmin;
+    const band = Math.max(2, 0.05 * len);
+    const endAvg = (side) => {
+      let sx = 0, sy = 0, c = 0;
+      pix.forEach((k, i) => { if (side > 0 ? ts[i] >= tmax - band : ts[i] <= tmin + band) { sx += k % cw; sy += (k / cw) | 0; c++; } });
+      return [sx / c, sy / c];
+    };
+    const look = (x, y) => {
+      const i = Math.min(cw - 1, Math.max(0, Math.round(x - 0.5))), j = Math.min(this.ch - 1, Math.max(0, Math.round(y - 0.5)));
+      const k = j * cw + i; return [bx[k], by[k]];
+    };
+    let A = endAvg(-1), B = endAvg(1);
+    let tipImg, flImg, dir;
+    if (len < 6) {
+      tipImg = [mx, my]; flImg = [mx, my]; dir = [0, 0];
+    } else {
+      const foot = this.foot || [0, 900];
+      const bA = look(A[0], A[1]), bB = look(B[0], B[1]);
+      const dA = Math.hypot(bA[0] - foot[0], bA[1] - foot[1]), dB = Math.hypot(bB[0] - foot[0], bB[1] - foot[1]);
+      if (dA <= dB) { tipImg = A; flImg = B; dir = [-ux, -uy]; } else { tipImg = B; flImg = A; dir = [ux, uy]; }
+      // dohledat tenký hrot nižším prahem
+      const Tl = this.T * 0.55, ref = this.ref;
+      let last = tipImg, miss = 0;
+      for (let s = 1; s < 40; s++) {
+        const x = tipImg[0] + dir[0] * s, y = tipImg[1] + dir[1] * s;
+        let hit = false;
+        for (const o of [0, -1, 1]) {
+          const xi = Math.round(x - dir[1] * o - 0.5), yi = Math.round(y + dir[0] * o - 0.5);
+          if (xi < 0 || yi < 0 || xi >= cw || yi >= this.ch) continue;
+          const p = (yi * cw + xi) * 4;
+          const d = Math.max(Math.abs(px[p] - ref[p]), Math.abs(px[p + 1] - ref[p + 1]), Math.abs(px[p + 2] - ref[p + 2]));
+          if (d > Tl) { hit = true; break; }
+        }
+        if (hit) { last = [x, y]; miss = 0; } else if (++miss > 2) break;
+      }
+      tipImg = last;
+    }
+    let tip = look(tipImg[0], tipImg[1]);
+    const fl = look(flImg[0], flImg[1]);
+    let ax = fl[0] - tip[0], ay = fl[1] - tip[1];
+    const al = Math.hypot(ax, ay) || 1;
+    ax /= al; ay /= al;
+    if (len >= 6) tip = [tip[0] - ax * this.tipExtend, tip[1] - ay * this.tipExtend];
+    if (!isFinite(tip[0]) || !isFinite(tip[1])) return null;
+    return { type: 'dart', tip, axis: [ax, ay], len: al, area: pix.length, tipImg, flImg };
+  }
+}
+
+// Spojení zásahů z více kamer. Kamera vrací hrot a směr šipky (od hrotu k letce) v mm na terči.
+export function fuseTips(evs) {
+  if (evs.length === 1) return evs[0].tip;
+  let best = null;
+  // vezmeme dvojici s největším úhlem
+  for (let i = 0; i < evs.length; i++) for (let j = i + 1; j < evs.length; j++) {
+    const a = evs[i], b = evs[j];
+    const cr = a.axis[0] * b.axis[1] - a.axis[1] * b.axis[0];
+    if (!best || Math.abs(cr) > Math.abs(best.cr)) best = { a, b, cr };
+  }
+  const { a, b, cr } = best;
+  const avg = [(a.tip[0] + b.tip[0]) / 2, (a.tip[1] + b.tip[1]) / 2];
+  if (Math.abs(cr) < Math.sin(15 * Math.PI / 180) || a.len < 3 || b.len < 3) return avg;
+  const dx = b.tip[0] - a.tip[0], dy = b.tip[1] - a.tip[1];
+  const s = (dx * b.axis[1] - dy * b.axis[0]) / cr;
+  const p = [a.tip[0] + s * a.axis[0], a.tip[1] + s * a.axis[1]];
+  if (Math.hypot(p[0] - a.tip[0], p[1] - a.tip[1]) > 45 || Math.hypot(p[0] - b.tip[0], p[1] - b.tip[1]) > 45) return avg;
+  return p;
+}
+
+export class Fusion {
+  constructor(onDart, onOther, windowMs = 800) {
+    this.onDart = onDart; this.onOther = onOther; this.windowMs = windowMs;
+    this.pending = null; this.sources = new Set();
+  }
+  push(src, ev, now = performance.now()) {
+    if (!ev) return;
+    if (ev.type === 'dart') {
+      if (this.pending && this.pending.evs[src]) this.flush();
+      if (!this.pending) this.pending = { t: now, evs: {} };
+      this.pending.evs[src] = ev;
+      if (Object.keys(this.pending.evs).length >= Math.max(1, this.sources.size)) this.flush();
+    } else if (ev.type === 'takeout' || ev.type === 'change') {
+      if (this.pending) this.flush();
+      this.onOther(ev, src);
+    }
+  }
+  tick(now = performance.now()) { if (this.pending && now - this.pending.t > this.windowMs) this.flush(); }
+  flush() {
+    if (!this.pending) return;
+    const evs = Object.values(this.pending.evs);
+    this.pending = null;
+    this.onDart(fuseTips(evs), evs);
+  }
+}

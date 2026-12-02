@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="cs"><head><meta charset="utf-8"><title>Test detekce</title>
+<style>body{font:14px system-ui;background:#111;color:#eee;padding:12px}canvas{max-width:48%;margin:4px;border:1px solid #333}pre{white-space:pre-wrap}</style>
+</head><body>
+<h3>Test detekce na simulovaném terči</h3>
+<div>Pokusů: <input id="n" value="60" size="4"> <button id="run">Spustit</button></div>
+<pre id="out"></pre>
+<div id="cv"></div>
+<script type="module">
+import { SimWorld, SimCamera } from './js/sim.js';
+import { CameraUnit } from './js/camera.js';
+import { fuseTips } from './js/detector.js';
+import { scoreAt, dartLabel } from './js/board.js';
+
+const out = document.getElementById('out');
+const log = s => { out.textContent += s + '\n'; };
+
+async function run(N, setups) {
+  out.textContent = '';
+  const world = new SimWorld();
+  const cams = setups.map((pos, i) => {
+    const sim = new SimCamera(world, { pos });
+    const u = new CameraUnit('c' + i);
+    u.useSource(sim.canvas, () => sim.render());
+    u.setCalibration({ pts: sim.calibPoints(1.5), side: 'auto' });
+    const f = u.camInfo ? u.camInfo.C.map(v => Math.round(v)) : null;
+    log(`Kamera ${i}: skutečná poloha ${pos}, odhad ${f}, ready=${u.ready}, výřez ${u.canvas.width}x${u.canvas.height}`);
+    return { sim, u };
+  });
+  document.getElementById('cv').innerHTML = '';
+  cams.forEach(c => document.getElementById('cv').appendChild(c.sim.canvas));
+  const steps = (k) => { const evs = cams.map(() => []); for (let s = 0; s < k; s++) cams.forEach((c, i) => { const e = c.u.step(); if (e) evs[i].push(e); }); return evs; };
+  steps(3);
+  const res = { single: cams.map(() => ({ ok: 0, n: 0, err: [] })), fused: { ok: 0, n: 0, err: [] }, takeout: 0, takeouts: 0, missing: 0, extra: 0 };
+  const bad = [];
+  for (let t = 0; t < N; t++) {
+    const truth = world.throwRandom();
+    const ts = scoreAt(...truth);
+    const evs = steps(5);
+    const darts = evs.map(a => a.filter(e => e.type === 'dart'));
+    darts.forEach((a, i) => {
+      if (a.length > 1) res.extra++;
+      const r = res.single[i]; r.n++;
+      if (!a.length) { res.missing++; return; }
+      const s = scoreAt(...a[0].tip);
+      const err = Math.hypot(a[0].tip[0] - truth[0], a[0].tip[1] - truth[1]);
+      r.err.push(err);
+      if (s.seg === ts.seg && s.mult === ts.mult) r.ok++;
+    });
+    const got = darts.map(a => a[0]).filter(Boolean);
+    if (got.length) {
+      const tip = fuseTips(got);
+      const s = scoreAt(...tip);
+      res.fused.n++;
+      const err = Math.hypot(tip[0] - truth[0], tip[1] - truth[1]);
+      res.fused.err.push(err);
+      if (s.seg === ts.seg && s.mult === ts.mult) res.fused.ok++;
+      else bad.push(`${dartLabel(ts)} -> ${dartLabel(s)} (chyba ${err.toFixed(1)} mm, pravda ${truth.map(v=>v.toFixed(0))}, det ${tip.map(v=>v.toFixed(0))})`);
+    }
+    if (world.darts.length === 3) {
+      world.clear();
+      const e2 = steps(5);
+      res.takeouts++;
+      if (e2.some(a => a.some(e => e.type === 'takeout'))) res.takeout++;
+    }
+  }
+  const med = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)].toFixed(1) : '-'; };
+  res.single.forEach((r, i) => log(`Kamera ${i}: správně ${r.ok}/${r.n} (${Math.round(r.ok / r.n * 100)} %), medián chyby ${med(r.err)} mm, max ${Math.max(...r.err).toFixed(1)}`));
+  if (cams.length > 1) log(`Spojeno: správně ${res.fused.ok}/${res.fused.n} (${Math.round(res.fused.ok / res.fused.n * 100)} %), medián chyby ${med(res.fused.err)} mm`);
+  log(`Vytažení rozpoznáno ${res.takeout}/${res.takeouts}, chybějící detekce ${res.missing}, navíc ${res.extra}`);
+  if (bad.length) log('Chyby:\n' + bad.slice(0, 15).join('\n'));
+  window.result = { single: res.single.map(r => ({ ok: r.ok, n: r.n, med: med(r.err) })), fused: { ok: res.fused.ok, n: res.fused.n, med: med(res.fused.err) }, takeout: res.takeout + '/' + res.takeouts, missing: res.missing, extra: res.extra, bad: bad.slice(0, 10) };
+  return window.result;
+}
+window.runTest = (N, setups) => run(N, setups);
+document.getElementById('run').onclick = () => run(+document.getElementById('n').value, [[-550, 250, 850], [550, 250, 850]]);
+</script>
+</body></html>

@@ -1,0 +1,137 @@
+import { solveH, apply, inv, cameraFromH } from './homography.js';
+import { pointAt } from './board.js';
+import { Detector } from './detector.js';
+
+// Kalibrační body: průsečíky vnějšího drátu double s hranicemi výsečí + střed.
+export const CAL_POINTS = [
+  { name: '20 | 1', b: pointAt(170, 9) },
+  { name: '6 | 10', b: pointAt(170, 99) },
+  { name: '3 | 19', b: pointAt(170, 189) },
+  { name: '11 | 14', b: pointAt(170, 279) },
+  { name: 'Bull', b: [0, 0] },
+];
+
+export function defaultCalPoints(W, H) {
+  const r = 0.33 * Math.min(W, H);
+  return CAL_POINTS.map(p => [(W / 2 + p.b[0] / 170 * r) / W, (H / 2 + p.b[1] / 170 * r) / H]);
+}
+
+const SIDES = { left: [-700, 150], right: [700, 150], below: [0, 800], 'below-left': [-500, 600], 'below-right': [500, 600], above: [0, -800] };
+
+export class CameraUnit {
+  constructor(id, onEvent) {
+    this.id = id; this.onEvent = onEvent;
+    this.det = new Detector();
+    this.canvas = document.createElement('canvas');
+    this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
+    this.source = null; this.stream = null; this.timer = null;
+    this.cal = null; this.ready = false; this.fps = 0;
+    this.maxDim = 720;
+  }
+
+  get srcW() { return this.source ? (this.source.videoWidth || this.source.width) : 0; }
+  get srcH() { return this.source ? (this.source.videoHeight || this.source.height) : 0; }
+
+  async startVideo(deviceId) {
+    this.stopVideo();
+    const constraints = {
+      audio: false,
+      video: deviceId ? { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+        : { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+    };
+    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    const v = document.createElement('video');
+    v.setAttribute('playsinline', ''); v.muted = true; v.autoplay = true;
+    v.srcObject = stream;
+    await v.play();
+    await new Promise(r => { if (v.videoWidth) r(); else v.onloadedmetadata = () => r(); });
+    this.stream = stream; this.source = v; this.preGrab = null;
+    this.reconfigure();
+    return v;
+  }
+
+  useSource(el, preGrab) {
+    this.stopVideo();
+    this.source = el; this.preGrab = preGrab || null;
+    this.reconfigure();
+  }
+
+  stopVideo() {
+    if (this.stream) this.stream.getTracks().forEach(t => t.stop());
+    this.stream = null; this.source = null; this.ready = false;
+  }
+
+  setCalibration(cal) { this.cal = cal; this.reconfigure(); }
+
+  // spočítá homografie, výřez a nastaví detektor
+  reconfigure() {
+    this.ready = false;
+    if (!this.source || !this.cal || !this.cal.pts) return;
+    const W = this.srcW, H = this.srcH;
+    if (!W || !H) return;
+    const img = this.cal.pts.map(([nx, ny]) => [nx * W, ny * H]);
+    const brd = CAL_POINTS.map(p => p.b);
+    const Hi2b = solveH(img, brd), Hb2i = solveH(brd, img);
+    if (!Hi2b || !Hb2i) return;
+    this.Hi2b = Hi2b; this.Hb2i = Hb2i;
+    const cam = cameraFromH(Hb2i, W, H);
+    this.camInfo = cam;
+    let foot = null;
+    if (this.cal.side && this.cal.side !== 'auto') foot = SIDES[this.cal.side] || null;
+    else if (cam && Math.hypot(cam.foot[0], cam.foot[1]) > 60) foot = cam.foot;
+    // výřez kolem terče
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let a = 0; a < 360; a += 10) {
+      const [u, v] = apply(Hb2i, ...pointAt(235, a));
+      x0 = Math.min(x0, u); y0 = Math.min(y0, v); x1 = Math.max(x1, u); y1 = Math.max(y1, v);
+    }
+    x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0));
+    x1 = Math.min(W, Math.ceil(x1)); y1 = Math.min(H, Math.ceil(y1));
+    if (x1 - x0 < 20 || y1 - y0 < 20) return;
+    const s = Math.max(1, Math.max(x1 - x0, y1 - y0) / this.maxDim);
+    const cw = Math.round((x1 - x0) / s), ch = Math.round((y1 - y0) / s);
+    this.crop = { x: x0, y: y0, w: x1 - x0, h: y1 - y0, s };
+    this.canvas.width = cw; this.canvas.height = ch;
+    this.det.sens = this.cal.sens ?? 0.5;
+    this.det.configure(cw, ch, (i, j) => apply(Hi2b, x0 + i * s, y0 + j * s), foot);
+    this.ready = true;
+  }
+
+  // canvas px výřezu -> zdrojový obraz
+  cropToSrc(p) { return [this.crop.x + p[0] * this.crop.s, this.crop.y + p[1] * this.crop.s]; }
+  boardToSrc(b) { return apply(this.Hb2i, b[0], b[1]); }
+
+  grab() {
+    if (this.preGrab) this.preGrab();
+    const c = this.crop;
+    this.ctx.drawImage(this.source, c.x, c.y, c.w, c.h, 0, 0, this.canvas.width, this.canvas.height);
+    return this.ctx.getImageData(0, 0, this.canvas.width, this.canvas.height).data;
+  }
+
+  step() {
+    if (!this.ready) return null;
+    const ev = this.det.process(this.grab());
+    if (ev) this.onEvent && this.onEvent(ev, this.id);
+    return ev;
+  }
+
+  start(fps = 10) {
+    this.stop();
+    let last = performance.now(), frames = 0;
+    this.timer = setInterval(() => {
+      try { this.step(); } catch (e) { console.error(e); }
+      frames++;
+      const now = performance.now();
+      if (now - last > 1000) { this.fps = Math.round(frames * 1000 / (now - last)); frames = 0; last = now; }
+    }, 1000 / fps);
+  }
+  stop() { if (this.timer) clearInterval(this.timer); this.timer = null; }
+  get running() { return !!this.timer; }
+}
+
+export async function listCameras() {
+  try {
+    const devs = await navigator.mediaDevices.enumerateDevices();
+    return devs.filter(d => d.kind === 'videoinput');
+  } catch { return []; }
+}

@@ -1,0 +1,32 @@
+# Šipky – aplikace pro iPhone (vize a přání)
+
+Aplikace kamerou telefonu snímá sisalový terč, sama rozpozná zásah šipky a počítá skóre.
+Jen pro autora (Robert), ne do App Store.
+
+## Rozhodnutí (2. 12. 2026)
+| Téma | Rozhodnutí |
+|---|---|
+| Platforma | Webová aplikace (PWA) v Safari na iPhonu, ikona na ploše. Bez Macu a App Store. Případně později nativní. |
+| Kamera | Telefon na stativu **vedle terče**, případně **mírně pod terčem**. |
+| Více kamer | Přání: snímat obraz **ze dvou telefonů najednou** (2. telefon = kamera, posílá zásahy hlavnímu). |
+| Hry | 301, 501, kriket, Around the Clock, **doublové kolečko** a další (hry „klidně víc“). |
+| Statistiky | Pokročilé statistiky (průměry, double, checkouty, historie…). |
+| Obrazovka hry | Musí tam být **terč**, **jména hráčů**, **kdo právě hází**, **scorekarta**. |
+| Grafika | Doladí se později. |
+| Oprava | Ruční oprava hodu klepnutím na terč (návrh Clauda, plyne z přesnosti 1 kamery). |
+
+## Implementováno (v1)
+- Kalibrace kamery (5 bodů na terči), automatický odhad polohy kamery z kalibrace.
+- Detekce šipky rozdílem snímků, určení hrotu, rozpoznání vytažení šipek.
+- Spojení dvou kamer (průsečík směrů šipky z obou pohledů).
+- Hry: X01 (301/501/701, double/master out, double in, legy), Kriket (klasik / cut-throat / bez bodů),
+  Around the Clock (single/double/triple, přeskakování násobky), Doublové kolečko, Bob's 27, Shanghai,
+  Halve-It, Sčítání (trénink skóre).
+- Statistiky: 3šipkový průměr, první 9, 100+/140+/180, nejvyšší checkout, úspěšnost checkoutu,
+  úspěšnost na jednotlivé double, MPR v kriketu, heatmapa zásahů, vývoj průměru, historie her.
+- Hlasové hlášení skóre česky, zvuk při zásahu, simulovaná kamera pro testování.
+
+## Nápady bez verdiktu (Claude)
+- Killer, Cricket tactics, 121 checkout trénink, Catch 40.
+- Export statistik.
+- Automatické nalezení terče bez ručních bodů.

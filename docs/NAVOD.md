@@ -1,0 +1,24 @@
+# Šipky – návod
+
+## Spuštění na iPhonu
+iPhone pustí kameru jen stránce na **https**. Aplikace je čistě statická (HTML + JS), stačí ji nahrát
+na libovolný https hosting (GitHub Pages, Netlify, Cloudflare Pages). Pak v Safari:
+Sdílet → **Přidat na plochu**. Data (hry, statistiky, kalibrace) zůstávají jen v telefonu.
+
+## Postup u terče
+1. Telefon na stativ vedle terče (ideálně 1–1,5 m, mírně pod úrovní středu), terč ať vyplní co nejvíc záběru.
+2. **Kamera a kalibrace** → přetáhnout 5 bodů (průsečíky vnějšího drátu double s dráty 20|1, 6|10, 3|19, 11|14 a střed bullu).
+   Žlutá síť musí sedět na dráty. Při tažení se ukáže lupa. **Uložit kalibraci.**
+3. Terč musí být prázdný → případně „Terč je prázdný“.
+4. Nová hra → hráči → Začít. Šipky se zapisují samy, po vytažení šipek se přepne hráč.
+5. Chyba? Klepnout na hod (políčko 1–3) a opravit klepnutím na terč nebo klávesnicí (⌨). „Zpět“ vrací poslední krok.
+
+## Dva telefony
+Hlavní telefon: Druhý telefon → Vytvořit kód. Druhý telefon: zadat kód → zkalibrovat → posílá zásahy.
+Postavit z **opačné strany** terče (velký úhel = přesnost). Potřeba internet (PeerJS pro spojení).
+
+## Vývoj
+- `test.html` – test přesnosti detekce na simulovaném terči (1–2 kamery).
+- V kalibraci jde přepnout Zdroj → Simulace a hrát bez telefonu (tlačítka Hod / Vytáhnout).
+- Výsledky simulace (2. 12. 2026): 1 kamera 88–95 % hodů správně (medián chyby 2–3 mm), 2 kamery 98 % (medián 1 mm).
+  Reálný terč bude horší (stíny, světlo, automatická expozice) – ladit na skutečných záběrech.

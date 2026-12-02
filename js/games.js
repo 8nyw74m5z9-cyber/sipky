@@ -1,0 +1,417 @@
+import { dartValue, dartLabel } from './board.js';
+import { checkout, oneDartTarget } from './checkout.js';
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const avg3 = (pts, darts) => darts ? (pts / darts * 3).toFixed(1) : '–';
+
+// ---------------- X01 ----------------
+const x01 = {
+  name: g => `${g.opts.start}`,
+  title: 'X01 (301 / 501 / 701)',
+  defaults: { start: 501, inMode: 'single', outMode: 'double', legs: 1 },
+  options: [
+    { key: 'start', label: 'Start', values: [[301, '301'], [501, '501'], [701, '701']] },
+    { key: 'outMode', label: 'Zavření', values: [['double', 'Double out'], ['master', 'Master out'], ['single', 'Single out']] },
+    { key: 'inMode', label: 'Začátek', values: [['single', 'Volný'], ['double', 'Double in']] },
+    { key: 'legs', label: 'Na legy', values: [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']] },
+  ],
+  init(g) { g.players.forEach(p => { p.legs = 0; this.resetLeg(g, p); }); },
+  resetLeg(g, p) { p.score = g.opts.start; p.opened = g.opts.inMode !== 'double'; p.turnStart = p.score; },
+  newLeg(g) { g.players.forEach(p => this.resetLeg(g, p)); },
+  startTurn(g) { const p = g.players[g.cur]; p.turnStart = p.score; },
+  dart(g, d, e) {
+    const p = g.players[g.cur], out = g.opts.outMode;
+    e.rem = p.score;
+    if (p.opened) { const t = oneDartTarget(p.score, out); if (t) e.tgt = t; }
+    let v = dartValue(d);
+    if (!p.opened) { if (d.mult === 2) p.opened = true; else v = 0; }
+    const rem = p.score - v;
+    const fin = out === 'single' || d.mult === 2 || (out === 'master' && d.mult === 3);
+    if (rem < 0 || (rem === 0 && !fin) || (rem === 1 && out !== 'single')) {
+      e.v = 0; e.bust = true; if (e.tgt) e.hit = false;
+      p.score = p.turnStart;
+      return { bust: true };
+    }
+    e.v = v; p.score = rem;
+    if (e.tgt) e.hit = rem === 0;
+    if (rem === 0) {
+      p.legs++;
+      if (p.legs >= g.opts.legs) { g.over = true; g.winner = g.cur; }
+      else { g.legOver = true; g.msg = `${p.name} vyhrává leg ${g.leg}`; }
+      return { legWon: true };
+    }
+    return {};
+  },
+  turnEnd(g, r) {
+    const p = g.players[g.cur];
+    const total = r.bust ? 0 : p.turnStart - p.score;
+    g.turns.push({ p: g.cur, leg: g.leg, total, darts: (r.legWon || r.bust) ? g.turn.length : 3, bust: !!r.bust, co: r.legWon ? p.turnStart : 0 });
+  },
+  announce(g, r) {
+    const p = g.players[g.cur];
+    if (r.legWon) return g.over ? `Hra! Vítěz ${p.name}` : `Leg, ${p.name}`;
+    if (r.bust) return 'Přes';
+    const t = g.turns[g.turns.length - 1];
+    let s = t ? String(t.total) : '';
+    if (p.score <= 170 && checkout(p.score, 3, g.opts.outMode)) s += `. ${p.name}, zbývá ${p.score}`;
+    return s;
+  },
+  hint(g) {
+    const p = g.players[g.cur];
+    if (!p.opened || p.score > 170) return '';
+    const left = g.turnDone ? 3 : 3 - g.turn.length;
+    const c = checkout(p.score, left, g.opts.outMode);
+    return c ? `Zavření: ${c}` : '';
+  },
+  render(g) {
+    let h = '<table class="sc x01"><thead><tr><th>Hráč</th>';
+    if (g.opts.legs > 1) h += '<th>Legy</th>';
+    h += '<th>Zbývá</th><th>Průměr</th><th>Posl.</th><th>Šipek</th></tr></thead><tbody>';
+    g.players.forEach((p, i) => {
+      const ts = g.turns.filter(t => t.p === i);
+      const pts = ts.reduce((s, t) => s + t.total, 0), dts = ts.reduce((s, t) => s + t.darts, 0);
+      const legTurns = ts.filter(t => t.leg === g.leg);
+      const last = legTurns.length ? legTurns[legTurns.length - 1] : null;
+      const legDarts = g.log.filter(e => e.p === i && e.leg === g.leg).length;
+      h += `<tr class="${i === g.cur ? 'cur' : ''}"><td class="nm">${esc(p.name)}${!p.opened ? ' <small>(DI)</small>' : ''}</td>`;
+      if (g.opts.legs > 1) h += `<td>${p.legs}</td>`;
+      h += `<td class="big">${p.score}</td><td>${avg3(pts, dts)}</td><td>${last ? (last.bust ? 'přes' : last.total) : '–'}</td><td>${legDarts}</td></tr>`;
+    });
+    return h + '</tbody></table>';
+  },
+};
+
+// ---------------- Kriket ----------------
+const CR = [20, 19, 18, 17, 16, 15, 25];
+const cricket = {
+  name: g => g.opts.mode === 'cutthroat' ? 'Kriket cut-throat' : g.opts.mode === 'nopoints' ? 'Kriket bez bodů' : 'Kriket',
+  title: 'Kriket',
+  defaults: { mode: 'standard', rounds: 20 },
+  options: [
+    { key: 'mode', label: 'Varianta', values: [['standard', 'Klasický'], ['cutthroat', 'Cut-throat'], ['nopoints', 'Bez bodů']] },
+    { key: 'rounds', label: 'Max. kol', values: [[15, '15'], [20, '20'], [25, '25']] },
+  ],
+  init(g) { g.players.forEach(p => { p.marks = Object.fromEntries(CR.map(n => [n, 0])); p.points = 0; p.tm = 0; }); },
+  startTurn(g) { g.players[g.cur].tm = 0; },
+  closedAll: p => CR.every(n => p.marks[n] >= 3),
+  dart(g, d, e) {
+    const p = g.players[g.cur];
+    e.marks = 0;
+    if (!CR.includes(d.seg) || !d.mult) return {};
+    const others = g.players.filter((_, i) => i !== g.cur);
+    for (let k = 0; k < d.mult; k++) {
+      if (p.marks[d.seg] < 3) { p.marks[d.seg]++; e.marks++; continue; }
+      if (g.opts.mode === 'nopoints') continue;
+      const open = others.filter(o => o.marks[d.seg] < 3);
+      if (!open.length) continue;
+      if (g.opts.mode === 'cutthroat') open.forEach(o => o.points += d.seg);
+      else p.points += d.seg;
+      e.marks++;
+    }
+    p.tm += e.marks;
+    if (this.closedAll(p)) {
+      const pts = others.map(o => o.points);
+      const ok = g.opts.mode === 'nopoints' || !pts.length ||
+        (g.opts.mode === 'cutthroat' ? p.points <= Math.min(...pts) : p.points >= Math.max(...pts));
+      if (ok) { g.over = true; g.winner = g.cur; return { gameWon: true }; }
+    }
+    return {};
+  },
+  turnEnd(g) { g.turns.push({ p: g.cur, marks: g.players[g.cur].tm, darts: g.turn.length || 3 }); },
+  roundEnd(g, done) {
+    if (done < g.opts.rounds) return;
+    g.over = true;
+    const sc = p => (g.opts.mode === 'cutthroat' ? -p.points : p.points) * 1000 + CR.reduce((s, n) => s + p.marks[n], 0);
+    let w = 0; g.players.forEach((p, i) => { if (sc(p) > sc(g.players[w])) w = i; });
+    g.winner = w;
+  },
+  announce(g, r) { if (r.gameWon) return `Hra! Vítěz ${g.players[g.cur].name}`; const m = g.players[g.cur].tm; return m ? `${m} ${m === 1 ? 'mark' : m < 5 ? 'marky' : 'marků'}` : ''; },
+  hint() { return ''; },
+  render(g) {
+    const sym = m => m >= 3 ? '<span class="m3">Ⓧ</span>' : m === 2 ? '✕' : m === 1 ? '╱' : '';
+    let h = '<table class="sc cricket"><thead><tr><th></th>';
+    g.players.forEach((p, i) => h += `<th class="${i === g.cur ? 'cur' : ''}">${esc(p.name)}</th>`);
+    h += '</tr></thead><tbody>';
+    for (const n of CR) {
+      const dead = g.players.every(p => p.marks[n] >= 3);
+      h += `<tr class="${dead ? 'dead' : ''}"><td class="num">${n === 25 ? 'B' : n}</td>`;
+      g.players.forEach((p, i) => h += `<td class="${i === g.cur ? 'cur' : ''}">${sym(p.marks[n])}</td>`);
+      h += '</tr>';
+    }
+    if (g.opts.mode !== 'nopoints') {
+      h += '<tr class="pts"><td>Body</td>';
+      g.players.forEach((p, i) => h += `<td class="${i === g.cur ? 'cur' : ''}">${p.points}</td>`);
+      h += '</tr>';
+    }
+    h += '<tr class="mpr"><td>MPR</td>';
+    g.players.forEach((p, i) => { const ts = g.turns.filter(t => t.p === i); const m = ts.reduce((s, t) => s + t.marks, 0); h += `<td>${ts.length ? (m / ts.length).toFixed(2) : '–'}</td>`; });
+    return h + `</tr></tbody></table><div class="round">Kolo ${g.round} / ${g.opts.rounds}</div>`;
+  },
+};
+
+// ---------------- Around the Clock / Doublové kolečko ----------------
+function atcSeq(g) { const s = []; for (let n = 1; n <= 20; n++) s.push(n); if (g.opts.bull) s.push(25); return s; }
+function atcLabel(n, mode) {
+  if (n === 25) return mode === 'double' ? 'Bull' : mode === 'single' ? '25' : 'B';
+  return (mode === 'double' ? 'D' : mode === 'triple' ? 'T' : mode === 'single' ? 'S' : '') + n;
+}
+function atcHit(d, n, mode) {
+  if (d.seg !== n || !d.mult) return false;
+  if (n === 25) return mode === 'double' ? d.mult === 2 : mode === 'single' ? d.mult === 1 : true;
+  return mode === 'any' ? true : mode === 'single' ? d.mult === 1 : mode === 'double' ? d.mult === 2 : d.mult === 3;
+}
+const atcBase = {
+  init(g) { g.players.forEach(p => { p.pos = 0; p.darts = 0; p.hits = 0; }); },
+  dart(g, d, e) {
+    const p = g.players[g.cur], seq = atcSeq(g), n = seq[p.pos];
+    p.darts++;
+    e.tgt = atcLabel(n, g.opts.mode);
+    e.hit = atcHit(d, n, g.opts.mode);
+    if (e.hit) {
+      p.hits++;
+      p.pos += (g.opts.skip && g.opts.mode === 'any' && n !== 25) ? d.mult : 1;
+      if (p.pos >= seq.length) { p.pos = seq.length; g.over = true; g.winner = g.cur; return { gameWon: true }; }
+    }
+    return {};
+  },
+  turnEnd(g) { g.turns.push({ p: g.cur, darts: g.turn.length || 3 }); },
+  announce(g, r) {
+    const p = g.players[g.cur];
+    if (r.gameWon) return `Hotovo! ${p.name}, ${p.darts} šipek`;
+    const seq = atcSeq(g);
+    return `${p.name}: ${atcLabel(seq[p.pos], g.opts.mode).replace('D', 'double ').replace('T', 'treble ').replace('S', '')}`;
+  },
+  hint(g) { const p = g.players[g.cur]; const seq = atcSeq(g); return p.pos < seq.length ? `Cíl: ${atcLabel(seq[p.pos], g.opts.mode)}` : ''; },
+  render(g) {
+    const seq = atcSeq(g);
+    let h = '<table class="sc atc"><thead><tr><th>Hráč</th><th>Cíl</th><th>Postup</th><th>Šipek</th><th>Úsp.</th></tr></thead><tbody>';
+    g.players.forEach((p, i) => {
+      const pct = Math.round(p.pos / seq.length * 100);
+      h += `<tr class="${i === g.cur ? 'cur' : ''}"><td class="nm">${esc(p.name)}</td><td class="big">${p.pos < seq.length ? atcLabel(seq[p.pos], g.opts.mode) : '✓'}</td>
+      <td><div class="bar"><i style="width:${pct}%"></i></div></td><td>${p.darts}</td><td>${p.darts ? Math.round(p.hits / p.darts * 100) + '%' : '–'}</td></tr>`;
+    });
+    return h + '</tbody></table>';
+  },
+};
+const atc = {
+  ...atcBase,
+  name: g => 'Around the Clock' + (g.opts.mode === 'double' ? ' – double' : g.opts.mode === 'triple' ? ' – treble' : g.opts.mode === 'single' ? ' – single' : ''),
+  title: 'Around the Clock',
+  defaults: { mode: 'any', skip: false, bull: true },
+  options: [
+    { key: 'mode', label: 'Počítá se', values: [['any', 'Cokoli'], ['single', 'Jen single'], ['double', 'Jen double'], ['triple', 'Jen treble']] },
+    { key: 'skip', label: 'Násobky přeskakují', values: [[false, 'Ne'], [true, 'Ano']] },
+    { key: 'bull', label: 'Na konci bull', values: [[true, 'Ano'], [false, 'Ne']] },
+  ],
+};
+const doubles = {
+  ...atcBase,
+  name: () => 'Doublové kolečko',
+  title: 'Doublové kolečko',
+  defaults: { mode: 'double', skip: false, bull: true },
+  options: [{ key: 'bull', label: 'Na konci bull', values: [[true, 'Ano'], [false, 'Ne']] }],
+};
+
+// ---------------- Bob's 27 ----------------
+const B27 = [...Array(20)].map((_, i) => i + 1).concat(25);
+const bobs27 = {
+  name: () => "Bob's 27",
+  title: "Bob's 27 (trénink double)",
+  defaults: { dieOut: true },
+  options: [{ key: 'dieOut', label: 'Pod nulou konec', values: [[true, 'Ano'], [false, 'Ne']] }],
+  init(g) { g.players.forEach(p => { p.score = 27; p.idx = 0; p.out = false; p.fin = false; p.th = 0; }); },
+  active: p => !p.out && !p.fin,
+  startTurn(g) { g.players[g.cur].th = 0; },
+  dart(g, d, e) {
+    const p = g.players[g.cur], n = B27[p.idx];
+    e.tgt = n === 25 ? 'Bull' : 'D' + n;
+    e.hit = d.seg === n && d.mult === 2;
+    if (e.hit) p.th++;
+    return {};
+  },
+  turnEnd(g) {
+    const p = g.players[g.cur], n = B27[p.idx], val = n === 25 ? 50 : n * 2;
+    p.score += p.th ? p.th * val : -val;
+    g.turns.push({ p: g.cur, hits: p.th, darts: 3 });
+    p.idx++;
+    if (g.opts.dieOut && p.score <= 0) p.out = true;
+    if (p.idx >= B27.length) p.fin = true;
+    if (g.players.every(q => !this.active(q))) {
+      g.over = true;
+      let w = 0; g.players.forEach((q, i) => { if (q.score > g.players[w].score) w = i; });
+      g.winner = w;
+    }
+  },
+  announce(g) { const p = g.players[g.cur]; return p.out ? `${p.name} končí` : `${p.th ? '+' : ''}${p.score}`; },
+  hint(g) { const p = g.players[g.cur]; const n = B27[p.idx]; return n ? `Cíl: ${n === 25 ? 'Bull' : 'D' + n}` : ''; },
+  render(g) {
+    let h = '<table class="sc"><thead><tr><th>Hráč</th><th>Skóre</th><th>Cíl</th><th>Zásahy</th></tr></thead><tbody>';
+    g.players.forEach((p, i) => {
+      const n = B27[p.idx];
+      const hits = g.log.filter(e => e.p === i && e.hit).length, att = g.log.filter(e => e.p === i).length;
+      h += `<tr class="${i === g.cur ? 'cur' : ''} ${p.out ? 'out' : ''}"><td class="nm">${esc(p.name)}</td><td class="big">${p.score}</td><td>${p.out ? 'konec' : n ? (n === 25 ? 'Bull' : 'D' + n) : '✓'}</td><td>${hits}/${att}</td></tr>`;
+    });
+    return h + '</tbody></table>';
+  },
+};
+
+// ---------------- Shanghai ----------------
+const shanghai = {
+  name: () => 'Shanghai',
+  title: 'Shanghai',
+  defaults: { rounds: 7 },
+  options: [{ key: 'rounds', label: 'Kol', values: [[7, '1–7'], [10, '1–10'], [20, '1–20']] }],
+  init(g) { g.players.forEach(p => { p.score = 0; }); },
+  dart(g, d, e) {
+    const p = g.players[g.cur], n = g.round;
+    e.tgt = String(n); e.hit = d.seg === n && d.mult > 0;
+    if (e.hit) p.score += dartValue(d);
+    const ms = new Set([...g.turn, d].filter(x => x.seg === n).map(x => x.mult));
+    if (ms.has(1) && ms.has(2) && ms.has(3)) { g.over = true; g.winner = g.cur; g.msg = 'SHANGHAI!'; return { gameWon: true }; }
+    return {};
+  },
+  turnEnd(g) { g.turns.push({ p: g.cur, total: g.turn.reduce((s, d) => s + (d.seg === g.round ? dartValue(d) : 0), 0), darts: 3 }); },
+  roundEnd(g, done) {
+    if (done < g.opts.rounds) return;
+    g.over = true; let w = 0; g.players.forEach((p, i) => { if (p.score > g.players[w].score) w = i; }); g.winner = w;
+  },
+  announce(g, r) { if (r.gameWon) return 'Shanghai!'; const t = g.turns[g.turns.length - 1]; return t ? String(t.total) : ''; },
+  hint(g) { return `Cíl: ${g.round}`; },
+  render(g) {
+    let h = `<div class="round">Kolo ${g.round} / ${g.opts.rounds} – cíl <b>${g.round}</b></div><table class="sc"><thead><tr><th>Hráč</th><th>Body</th></tr></thead><tbody>`;
+    g.players.forEach((p, i) => h += `<tr class="${i === g.cur ? 'cur' : ''}"><td class="nm">${esc(p.name)}</td><td class="big">${p.score}</td></tr>`);
+    return h + '</tbody></table>';
+  },
+};
+
+// ---------------- Halve-It ----------------
+const HI = [15, 16, 'D', 17, 18, 'T', 19, 20, 'B'];
+const hiLabel = t => t === 'D' ? 'libovolný double' : t === 'T' ? 'libovolný treble' : t === 'B' ? 'Bull' : String(t);
+const halveit = {
+  name: () => 'Halve-It',
+  title: 'Halve-It',
+  defaults: { start: 40 },
+  options: [{ key: 'start', label: 'Start', values: [[0, '0'], [40, '40']] }],
+  init(g) { g.players.forEach(p => { p.score = g.opts.start; p.th = 0; }); },
+  startTurn(g) { g.players[g.cur].th = 0; },
+  dart(g, d, e) {
+    const p = g.players[g.cur], t = HI[g.round - 1];
+    const hit = t === 'D' ? d.mult === 2 : t === 'T' ? d.mult === 3 : t === 'B' ? d.seg === 25 : d.seg === t && d.mult > 0;
+    e.tgt = t === 'B' ? 'Bull' : String(t); e.hit = hit;
+    if (hit) p.th += dartValue(d);
+    return {};
+  },
+  turnEnd(g) {
+    const p = g.players[g.cur];
+    if (p.th) p.score += p.th; else p.score = Math.floor(p.score / 2);
+    g.turns.push({ p: g.cur, total: p.th, darts: 3 });
+  },
+  roundEnd(g, done) {
+    if (done < HI.length) return;
+    g.over = true; let w = 0; g.players.forEach((p, i) => { if (p.score > g.players[w].score) w = i; }); g.winner = w;
+  },
+  announce(g) { const p = g.players[g.cur]; return p.th ? String(p.th) : 'Půlka'; },
+  hint(g) { return `Cíl: ${hiLabel(HI[g.round - 1])}`; },
+  render(g) {
+    let h = `<div class="round">Kolo ${g.round} / ${HI.length} – cíl <b>${hiLabel(HI[g.round - 1])}</b></div><table class="sc"><thead><tr><th>Hráč</th><th>Body</th></tr></thead><tbody>`;
+    g.players.forEach((p, i) => h += `<tr class="${i === g.cur ? 'cur' : ''}"><td class="nm">${esc(p.name)}</td><td class="big">${p.score}</td></tr>`);
+    return h + '</tbody></table>';
+  },
+};
+
+// ---------------- Sčítání (trénink skóre) ----------------
+const scoring = {
+  name: g => `Sčítání ${g.opts.rounds} kol`,
+  title: 'Sčítání (trénink průměru)',
+  defaults: { rounds: 10 },
+  options: [{ key: 'rounds', label: 'Kol', values: [[5, '5'], [10, '10'], [20, '20'], [33, '33 (99 šipek)']] }],
+  init(g) { g.players.forEach(p => { p.score = 0; }); },
+  dart(g, d, e) { const v = dartValue(d); e.v = v; g.players[g.cur].score += v; return {}; },
+  turnEnd(g) { g.turns.push({ p: g.cur, total: g.turn.reduce((s, d) => s + dartValue(d), 0), darts: 3 }); },
+  roundEnd(g, done) {
+    if (done < g.opts.rounds) return;
+    g.over = true; let w = 0; g.players.forEach((p, i) => { if (p.score > g.players[w].score) w = i; }); g.winner = w;
+  },
+  announce(g) { const t = g.turns[g.turns.length - 1]; return t ? String(t.total) : ''; },
+  hint() { return ''; },
+  render(g) {
+    let h = `<div class="round">Kolo ${g.round} / ${g.opts.rounds}</div><table class="sc"><thead><tr><th>Hráč</th><th>Body</th><th>Průměr</th><th>Nejvíc</th></tr></thead><tbody>`;
+    g.players.forEach((p, i) => {
+      const ts = g.turns.filter(t => t.p === i);
+      h += `<tr class="${i === g.cur ? 'cur' : ''}"><td class="nm">${esc(p.name)}</td><td class="big">${p.score}</td><td>${avg3(p.score, ts.length * 3)}</td><td>${ts.length ? Math.max(...ts.map(t => t.total)) : '–'}</td></tr>`;
+    });
+    return h + '</tbody></table>';
+  },
+};
+
+export const GAMES = { x01, cricket, atc, doubles, bobs27, shanghai, halveit, scoring };
+
+// ---------------- společná logika tahů ----------------
+const isActive = (g, p) => { const E = GAMES[g.type]; return E.active ? E.active(p) : true; };
+
+export function newGame(type, names, opts = {}) {
+  const E = GAMES[type];
+  const g = {
+    type, opts: { ...E.defaults, ...opts }, players: names.map(n => ({ name: n })),
+    cur: 0, turn: [], turnDone: false, round: 1, turnNo: 0, leg: 1, legStarter: 0,
+    over: false, winner: null, legOver: false, msg: null, log: [], turns: [], started: Date.now(),
+  };
+  E.init(g);
+  E.startTurn && E.startTurn(g);
+  return g;
+}
+
+export function gameName(g) { return GAMES[g.type].name(g); }
+
+export function addDart(g, d) {
+  if (g.over) return { ignored: true };
+  if (g.turnDone || g.legOver) nextTurn(g);
+  if (g.over) return { ignored: true };
+  const E = GAMES[g.type];
+  const e = { p: g.cur, seg: d.seg, mult: d.mult, x: d.x ?? null, y: d.y ?? null, turn: g.turnNo, leg: g.leg, di: g.turn.length, src: d.src || 'manual' };
+  const r = E.dart(g, d, e) || {};
+  g.log.push(e);
+  g.turn.push({ seg: d.seg, mult: d.mult, x: d.x ?? null, y: d.y ?? null, src: d.src, bust: !!r.bust });
+  if (r.bust || r.legWon || r.gameWon || g.turn.length >= 3) finishTurn(g, r);
+  return r;
+}
+
+function finishTurn(g, r) {
+  g.turnDone = true;
+  g.lastResult = r;
+  GAMES[g.type].turnEnd(g, r);
+}
+
+export function nextTurn(g) {
+  if (g.over) return;
+  const E = GAMES[g.type];
+  if (!g.turnDone) finishTurn(g, {});
+  if (g.over) return;
+  g.turn = []; g.turnDone = false; g.turnNo++; g.msg = null;
+  if (g.legOver) {
+    g.legOver = false; g.leg++;
+    g.legStarter = (g.legStarter + 1) % g.players.length;
+    g.cur = g.legStarter; g.round = 1;
+    E.newLeg && E.newLeg(g);
+  } else {
+    const n = g.players.length;
+    let next = g.cur, guard = 0;
+    do {
+      next = (next + 1) % n;
+      if (next === g.legStarter) {
+        E.roundEnd && E.roundEnd(g, g.round);
+        if (g.over) return;
+        g.round++;
+      }
+      guard++;
+    } while (!isActive(g, g.players[next]) && guard < n * 2);
+    g.cur = next;
+  }
+  E.startTurn && E.startTurn(g);
+}
+
+export function turnTotal(g) { return g.turn.reduce((s, d) => s + (d.bust ? 0 : dartValue(d)), 0); }
+export function hint(g) { return GAMES[g.type].hint(g); }
+export function renderScore(g) { return GAMES[g.type].render(g); }
+export function announce(g, r) { const E = GAMES[g.type]; return E.announce ? E.announce(g, r || {}) : ''; }
+export { dartLabel };
