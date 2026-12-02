@@ -41,6 +41,12 @@ export function summarize(g) {
       const p = g.players[i];
       s.finished = p.pos >= (g.opts.bull ? 21 : 20); s.score = p.darts;
       s.mode = g.opts.mode;
+    } else if (g.type === 'killer') {
+      s.score = g.players[i].kills; // vzaté životy
+    } else if (g.type === 'c121') {
+      s.score = g.players[i].best; // nejvyšší zavřený cíl
+    } else if (g.type === 'checkouts') {
+      const p = g.players[i]; s.score = p.tries ? Math.round(p.hits / p.tries * 100) : 0; // úspěšnost %
     } else if (g.type === 'parchis') {
       s.score = g.players[i].kicks; // nejvíc vyhozených soupeřů
     } else {

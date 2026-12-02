@@ -347,6 +347,7 @@ function targetHighlight(g) {
   } else if (g.type === 'bobs27') {
     const s = [...Array(20)].map((_, i) => i + 1).concat(25); seg = s[p.idx]; mult = 2;
   } else if (g.type === 'shanghai') { seg = g.round; mult = 0; }
+  else if (g.type === 'killer' && !p.killer) { seg = p.num; mult = 2; }
   if (!seg) return '';
   if (seg === 25) return `<circle class="tg" r="${mult === 2 ? R.bullIn : R.bullOut}"/>`;
   const a = ORDER.indexOf(seg) * 18;
@@ -698,7 +699,7 @@ function renderStats() {
   if (dbl.length) {
     h += `<h3>Úspěšnost na double</h3><div class="dbl">${dbl.map(([k, [a, hh]]) => `<div class="dc"><b>${k}</b><div class="bar"><i style="width:${a ? hh / a * 100 : 0}%"></i></div><span>${pct(hh, a)} <small>${hh}/${a}</small></span></div>`).join('')}</div>`;
   }
-  const OT = { 'atc-any': 'Around the Clock (nejméně šipek)', 'atc-single': 'ATC single', 'atc-double': 'ATC double', 'atc-triple': 'ATC treble', doubles: 'Doublové kolečko (nejméně šipek)', bobs27: "Bob's 27", shanghai: 'Shanghai', halveit: 'Halve-It', scoring: 'Sčítání', parchis: 'Parchís (nejvíc vyhození v jedné hře)' };
+  const OT = { 'atc-any': 'Around the Clock (nejméně šipek)', 'atc-single': 'ATC single', 'atc-double': 'ATC double', 'atc-triple': 'ATC treble', doubles: 'Doublové kolečko (nejméně šipek)', bobs27: "Bob's 27", shanghai: 'Shanghai', halveit: 'Halve-It', scoring: 'Sčítání', parchis: 'Parchís (nejvíc vyhození v jedné hře)', killer: 'Killer (vzaté životy)', c121: '121 (nejvyšší zavřený cíl)', checkouts: 'Náhodná zavření (úspěšnost %)' };
   const oth = Object.entries(s.other);
   if (oth.length) {
     h += `<h3>Tréninkové hry</h3><table class="sc"><thead><tr><th>Hra</th><th>Her</th><th>Nejlepší</th><th>Průměr</th></tr></thead><tbody>`;
@@ -885,6 +886,20 @@ function runDemo(kind) {
     const cr = kind === 'cricket8';
     game = newGame(cr ? 'cricket' : 'x01', names, cr ? {} : { start: 501 });
     for (let k = 0; k < 3 * 8 * 2 + 9; k++) { const n = [20, 19, 18, 17, 1, 5][k % 6], m = 1 + (k % 3); const [x, y] = regionCenter(n, m); addDart(game, { seg: n, mult: m, x, y, src: 'cam' }); if (game.turnDone) nextTurn(game); }
+    screen = 'game'; renderGame(); return;
+  }
+  if (kind === 'killer' || kind === 'c121' || kind === 'checkouts' || kind === 'crazy') {
+    const t = kind === 'crazy' ? 'cricket' : kind;
+    game = newGame(t, ['Robert', 'Pepa', 'Jirka'], kind === 'crazy' ? { nums: 'crazy' } : {});
+    for (let k = 0; k < 14; k++) {
+      const p = game.players[game.cur];
+      let d;
+      if (t === 'killer') { const tg = p.killer ? game.players.find(q => q !== p && q.lives > 0).num : p.num; d = rnd() < 0.5 ? { seg: tg, mult: 2 } : { seg: tg, mult: 1 }; }
+      else if (t === 'cricket') { const n = game.nums[Math.floor(rnd() * 7)]; d = { seg: n, mult: 1 + Math.floor(rnd() * 2) }; }
+      else d = { seg: 20, mult: rnd() < 0.5 ? 3 : 1 };
+      const [x, y] = d.seg === 25 ? [0, 0] : regionCenter(d.seg, d.mult);
+      addDart(game, { ...d, x, y, src: 'cam' }); if (game.turnDone && !game.over) nextTurn(game);
+    }
     screen = 'game'; renderGame(); return;
   }
   if (kind === 'parchis') {

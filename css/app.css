@@ -242,3 +242,6 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 .pullwait { margin-left: auto; align-self: center; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; color: #cfe9ff; background: rgba(120, 180, 255, .16); border: 1px solid rgba(120, 180, 255, .35); animation: pullpulse 1.6s ease-in-out infinite; }
 .pullwait.warn { color: #ffd9a0; background: rgba(255, 170, 60, .16); border-color: rgba(255, 170, 60, .4); }
 @keyframes pullpulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+
+/* Killer: životy */
+.killer td.lives { color: #ff6b6b; letter-spacing: 2px; font-size: 15px; } .killer td.lives .lost { color: rgba(255, 255, 255, .18); }
