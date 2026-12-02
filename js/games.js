@@ -185,7 +185,11 @@ const cricket = {
 };
 
 // ---------------- Around the Clock / Doublové kolečko ----------------
-function atcSeq(g) { const s = []; for (let n = 1; n <= 20; n++) s.push(n); if (g.opts.bull) s.push(25); return s; }
+const BOARD_ORDER = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
+function atcSeq(g) {
+  if (g.seq) return g.seq;
+  const s = []; for (let n = 1; n <= 20; n++) s.push(n); if (g.opts.bull) s.push(25); return s;
+}
 function atcLabel(n, mode) {
   if (n === 25) return mode === 'double' ? 'Bull' : mode === 'single' ? '25' : 'B';
   return (mode === 'double' ? 'D' : mode === 'triple' ? 'T' : mode === 'single' ? 'S' : '') + n;
@@ -196,16 +200,32 @@ function atcHit(d, n, mode) {
   return mode === 'any' ? true : mode === 'single' ? d.mult === 1 : mode === 'double' ? d.mult === 2 : d.mult === 3;
 }
 const atcBase = {
-  init(g) { g.players.forEach(p => { p.pos = 0; p.darts = 0; p.hits = 0; }); },
+  active: p => !p.done,
+  init(g) {
+    // pořadí cílů: popořadě, po terči dokola nebo náhodně (stejné pro všechny hráče)
+    const o = g.opts.order || 'seq';
+    if (o !== 'seq') { const b = o === 'board' ? BOARD_ORDER.slice() : shuffle([...Array(20)].map((_, i) => i + 1)); g.seq = g.opts.bull ? b.concat(25) : b; }
+    g.players.forEach(p => { p.pos = 0; p.darts = 0; p.hits = 0; p.tries = 0; p.missed = 0; });
+  },
+  finish(g, p) { p.pos = atcSeq(g).length; p.done = true; if (g.players.every(q => q.pos >= atcSeq(g).length)) { g.over = true; let w = 0; g.players.forEach((q, i) => { if (q.hits > g.players[w].hits || (q.hits === g.players[w].hits && q.darts < g.players[w].darts)) w = i; }); g.winner = w; } },
   dart(g, d, e) {
     const p = g.players[g.cur], seq = atcSeq(g), n = seq[p.pos];
-    p.darts++;
+    p.darts++; p.tries++;
     e.tgt = atcLabel(n, g.opts.mode);
     e.hit = atcHit(d, n, g.opts.mode);
+    // limit šipek na jeden cíl: po vyčerpání se jde dál (cíl se počítá jako netrefený)
+    if (!e.hit && g.opts.limit && p.tries >= g.opts.limit) {
+      p.missed++; p.tries = 0; p.pos++;
+      if (p.pos >= seq.length) { this.finish(g, p); return g.over ? { gameWon: true } : { endTurn: true }; }
+      return {};
+    }
     if (e.hit) {
-      p.hits++;
+      p.hits++; p.tries = 0;
       p.pos += (g.opts.skip && g.opts.mode === 'any' && n !== 25) ? d.mult : 1;
-      if (p.pos >= seq.length) { p.pos = seq.length; g.over = true; g.winner = g.cur; return { gameWon: true }; }
+      if (p.pos >= seq.length) {
+        if (g.opts.limit) { this.finish(g, p); return g.over ? { gameWon: true } : { endTurn: true }; }
+        p.pos = seq.length; g.over = true; g.winner = g.cur; return { gameWon: true };
+      }
     }
     return {};
   },
@@ -224,7 +244,7 @@ const atcBase = {
     g.players.forEach((p, i) => {
       const pct = Math.round(p.pos / seq.length * 100);
       h += `<tr class="${i === g.cur ? 'cur' : ''}"><td class="nm">${esc(p.name)}</td><td class="big">${p.pos < seq.length ? atcLabel(seq[p.pos], g.opts.mode) : '✓'}</td>
-      <td><div class="bar"><i style="width:${pct}%"></i></div></td><td>${p.darts}</td><td>${p.darts ? Math.round(p.hits / p.darts * 100) + '%' : '–'}</td></tr>`;
+      <td><div class="bar"><i style="width:${pct}%"></i></div>${g.opts.limit && p.pos < seq.length ? `<small class="try">${p.tries}/${g.opts.limit}</small>` : ''}</td><td>${p.darts}</td><td>${p.darts ? Math.round(p.hits / p.darts * 100) + '%' : '–'}</td></tr>`;
     });
     return h + '</tbody></table>';
   },
@@ -243,10 +263,15 @@ const atc = {
 };
 const doubles = {
   ...atcBase,
-  name: () => 'Doublové kolečko',
+  name: g => 'Doublové kolečko' + (g.opts.order === 'board' ? ' po terči' : g.opts.order === 'random' ? ' náhodně' : '') + (g.opts.limit ? ` (${g.opts.limit} šipky)` : ''),
   title: 'Doublové kolečko',
-  defaults: { mode: 'double', skip: false, bull: true, rounds: 0 },
-  options: [{ key: 'bull', label: 'Na konci bull', values: [[true, 'Ano'], [false, 'Ne']] }, roundsOpt([0, 10, 15, 20])],
+  defaults: { mode: 'double', skip: false, bull: true, order: 'seq', limit: 0, rounds: 0 },
+  options: [
+    { key: 'order', label: 'Pořadí', values: [['seq', '1 → 20'], ['board', 'Po terči'], ['random', 'Náhodně']] },
+    { key: 'limit', label: 'Šipek na double', values: [[0, 'Dokud netrefím'], [3, '3'], [6, '6'], [9, '9']] },
+    { key: 'bull', label: 'Na konci bull', values: [[true, 'Ano'], [false, 'Ne']] },
+    roundsOpt([0, 10, 15, 20]),
+  ],
 };
 
 // ---------------- Bob's 27 ----------------

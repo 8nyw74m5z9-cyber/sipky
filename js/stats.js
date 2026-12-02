@@ -41,6 +41,7 @@ export function summarize(g) {
       const p = g.players[i];
       s.finished = p.pos >= (g.opts.bull ? 21 : 20); s.score = p.darts;
       s.mode = g.opts.mode;
+      if (g.opts.limit) { s.pct = true; s.score = p.darts ? Math.round(p.hits / p.darts * 100) : 0; }
     } else if (g.type === 'killer') {
       s.score = g.players[i].kills; // vzaté životy
     } else if (g.type === 'c121') {
@@ -105,10 +106,10 @@ export function playerStats(name) {
     } else if (r.type === 'cricket') {
       cr.games++; cr.marks += s.marks; cr.rounds += s.rounds;
     } else {
-      const key = r.type === 'atc' ? 'atc-' + (s.mode || 'any') : r.type;
-      const o = other[key] || (other[key] = { games: 0, best: null, sum: 0, cnt: 0, lowerBetter: r.type === 'atc' || r.type === 'doubles' });
+      const key = r.type === 'atc' ? 'atc-' + (s.mode || 'any') : s.pct ? r.type + '-pct' : r.type;
+      const o = other[key] || (other[key] = { games: 0, best: null, sum: 0, cnt: 0, lowerBetter: !s.pct && (r.type === 'atc' || r.type === 'doubles') });
       o.games++;
-      if (r.type === 'atc' || r.type === 'doubles') { if (s.finished) { o.sum += s.score; o.cnt++; if (o.best == null || s.score < o.best) o.best = s.score; } }
+      if (!s.pct && (r.type === 'atc' || r.type === 'doubles')) { if (s.finished) { o.sum += s.score; o.cnt++; if (o.best == null || s.score < o.best) o.best = s.score; } }
       else { o.sum += s.score; o.cnt++; if (o.best == null || s.score > o.best) o.best = s.score; }
     }
     st.recent.push({ date: r.date, title: r.title, won: s.won, players: r.players, s, type: r.type });

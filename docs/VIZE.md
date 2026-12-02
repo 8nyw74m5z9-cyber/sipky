@@ -30,6 +30,7 @@ Jen pro autora (Robert), ne do App Store.
 | Double in / out (2. 12.) | U her, kde to dává smysl: X01 (in i out), Parchís (in i out), Kriket a Sčítání (double in), 121 a Náhodná zavření (double/single out). U Around the Clock, Doublového kolečka, Bob's 27, Shanghai, Halve-It a Killeru nemá smysl (cíle jsou dané). |
 | Délka kol (2. 12.) | Přepínač „Délka (kol)“ u her kromě X01: Kriket (bez limitu/15/20/25), Around the Clock a Doublové kolečko, Parchís, Killer (bez limitu/10/15/20), 121 a Náhodná zavření (10/20/30), Shanghai a Sčítání jako dřív. Bob's 27 a Halve-It mají délku danou pravidly. Po limitu vyhrává nejlepší skóre. |
 | Nové hry (2. 12.) | Podle doporučení přidány **Killer** (vlastní číslo, double = zabiják, doubly soupeřů berou životy), **121** (9 šipek na zavření, úspěch +1, neúspěch −1) a **Náhodná zavření** (náhodný zbytek v rozsahu, 3 šipky). **Cut-throat kriket** je volba „Body“ u Kriketu. |
+| Doublové kolečko (2. 12.) | Volba **pořadí**: 1 → 20, po terči dokola (20, 1, 18, 4 …) nebo náhodně. Volba **šipek na double**: dokud netrefím / 3 / 6 / 9; po vyčerpání se jde na další double. S limitem hra končí, až dohrají všichni, vyhrává víc zásahů a ve statistikách se sleduje úspěšnost v %. |
 | Terč (2. 12.) | Trochu **3D** a ať vypadá jako **skutečný sisalový terč** (struktura vláken, kovové dráty, stín). |
 | Písmo (2. 12.) | Původní písmo „nic moc“ → SF Pro / SF Rounded na iPhonu (záložní Inter), čísla zaoblená tabulková. Žádná emoji, vlastní čárové ikony. |
 

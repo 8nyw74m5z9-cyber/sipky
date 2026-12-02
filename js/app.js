@@ -342,7 +342,7 @@ function targetHighlight(g) {
   const p = g.players[g.cur];
   let seg = null, mult = 0;
   if (g.type === 'atc' || g.type === 'doubles') {
-    const seq = [...Array(20)].map((_, i) => i + 1).concat(g.opts.bull ? [25] : []);
+    const seq = g.seq || [...Array(20)].map((_, i) => i + 1).concat(g.opts.bull ? [25] : []);
     seg = seq[p.pos]; mult = g.opts.mode === 'double' ? 2 : g.opts.mode === 'triple' ? 3 : g.opts.mode === 'single' ? 1 : 0;
   } else if (g.type === 'bobs27') {
     const s = [...Array(20)].map((_, i) => i + 1).concat(25); seg = s[p.idx]; mult = 2;
@@ -699,7 +699,7 @@ function renderStats() {
   if (dbl.length) {
     h += `<h3>Úspěšnost na double</h3><div class="dbl">${dbl.map(([k, [a, hh]]) => `<div class="dc"><b>${k}</b><div class="bar"><i style="width:${a ? hh / a * 100 : 0}%"></i></div><span>${pct(hh, a)} <small>${hh}/${a}</small></span></div>`).join('')}</div>`;
   }
-  const OT = { 'atc-any': 'Around the Clock (nejméně šipek)', 'atc-single': 'ATC single', 'atc-double': 'ATC double', 'atc-triple': 'ATC treble', doubles: 'Doublové kolečko (nejméně šipek)', bobs27: "Bob's 27", shanghai: 'Shanghai', halveit: 'Halve-It', scoring: 'Sčítání', parchis: 'Parchís (nejvíc vyhození v jedné hře)', killer: 'Killer (vzaté životy)', c121: '121 (nejvyšší zavřený cíl)', checkouts: 'Náhodná zavření (úspěšnost %)' };
+  const OT = { 'atc-any': 'Around the Clock (nejméně šipek)', 'atc-single': 'ATC single', 'atc-double': 'ATC double', 'atc-triple': 'ATC treble', doubles: 'Doublové kolečko (nejméně šipek)', 'doubles-pct': 'Doublové kolečko s limitem (úspěšnost %)', bobs27: "Bob's 27", shanghai: 'Shanghai', halveit: 'Halve-It', scoring: 'Sčítání', parchis: 'Parchís (nejvíc vyhození v jedné hře)', killer: 'Killer (vzaté životy)', c121: '121 (nejvyšší zavřený cíl)', checkouts: 'Náhodná zavření (úspěšnost %)' };
   const oth = Object.entries(s.other);
   if (oth.length) {
     h += `<h3>Tréninkové hry</h3><table class="sc"><thead><tr><th>Hra</th><th>Her</th><th>Nejlepší</th><th>Průměr</th></tr></thead><tbody>`;
@@ -902,6 +902,17 @@ function runDemo(kind) {
     }
     screen = 'game'; renderGame(); return;
   }
+  if (kind === 'dbl') {
+    game = newGame('doubles', ['Robert', 'Pepa'], { order: 'board', limit: 3 });
+    for (let k = 0; k < 16; k++) {
+      const p = game.players[game.cur], n = game.seq[p.pos];
+      const d = rnd() < 0.4 ? { seg: n, mult: 2 } : { seg: n, mult: 1 };
+      const [x, y] = n === 25 ? [0, 0] : regionCenter(d.seg, d.mult);
+      addDart(game, { ...d, x, y, src: 'cam' }); if (game.turnDone && !game.over) nextTurn(game);
+    }
+    screen = 'game'; renderGame(); return;
+  }
+  if (kind === 'setupdbl') { setup.type = 'doubles'; screen = 'setup'; render(); return; }
   if (kind === 'parchis') {
     game = newGame('parchis', ['Robert', 'Pepa', 'Jirka'], { target: 301 });
     const seq = [[20, 1], [20, 1], [5, 1], [20, 3], [1, 1], [5, 1], [19, 1], [19, 1], [7, 1], [20, 1], [20, 1], [1, 1], [18, 3], [12, 1], [9, 1], [20, 1], [20, 1], [6, 1], [20, 1], [5, 1]];
