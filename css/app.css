@@ -207,3 +207,30 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 .dlg > canvas.lens { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; z-index: 0; pointer-events: none; filter: saturate(1.08); }
 .dlg > :not(canvas.lens) { position: relative; z-index: 1; }
 .dlg .btn, .dlg h2, .dlg .wn { text-shadow: 0 1px 3px rgba(0, 0, 0, .45); }
+
+/* šipka u hráče na řadě */
+.panel.scorecard { position: relative; }
+.sc:not(.cricket) tbody td:first-child { padding-left: 32px; }
+.turnptr { position: absolute; left: 0; top: 0; width: 26px; height: 12px; pointer-events: none; z-index: 2; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .6)); }
+.turnptr svg { display: block; width: 26px; height: 12px; animation: ptrnudge 1.6s ease-in-out infinite; }
+.turnptr.down svg { transform: rotate(90deg); animation-name: ptrnudgeDown; }
+.turnptr .fl { fill: var(--gold); } .turnptr .sh { fill: #d9dde2; } .turnptr .br { fill: #f4f6f8; }
+.turnptr.hop { transition: transform .5s cubic-bezier(.34, 1.56, .5, 1); }
+.turnptr.hop svg { animation: ptrhop .5s ease-out, ptrnudge 1.6s ease-in-out .5s infinite; }
+.turnptr.down.hop svg { animation: ptrhopDown .5s ease-out, ptrnudgeDown 1.6s ease-in-out .5s infinite; }
+@keyframes ptrnudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(3px); } }
+@keyframes ptrnudgeDown { 0%, 100% { transform: rotate(90deg) translateX(0); } 50% { transform: rotate(90deg) translateX(3px); } }
+@keyframes ptrhop { 0% { transform: translateX(0) scale(1); } 40% { transform: translateX(-6px) scale(1.25); } 100% { transform: translateX(0) scale(1); } }
+@keyframes ptrhopDown { 0% { transform: rotate(90deg) scale(1); } 40% { transform: rotate(90deg) translateX(-6px) scale(1.25); } 100% { transform: rotate(90deg) scale(1); } }
+.cricket thead th { padding-top: 16px; }
+
+/* 5–8 hráčů: kompaktní skorekarta */
+.scorecard.many .sc td { padding-top: 3px; padding-bottom: 3px; font-size: 14px; }
+.game.many .boardwrap .board { width: min(100%, 29vh); }
+.scorecard.many .cricket { table-layout: fixed; }
+.scorecard.many .cricket th:first-child, .scorecard.many .cricket tbody td:first-child { width: 42px; text-align: left; font-size: 11px; }
+.scorecard.many .cricket tbody tr:not(:has(td.num)) td { font-size: 12px; }
+.scorecard.many .sc td.big { font-size: 21px; }
+.scorecard.many .sc:not(.cricket) tbody td:first-child { padding-left: 30px; }
+.scorecard.many .cricket th { font-size: 10px; letter-spacing: 0; max-width: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scorecard.many .cricket td { padding-top: 3px; padding-bottom: 3px; }

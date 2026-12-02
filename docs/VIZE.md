@@ -17,6 +17,9 @@ Jen pro autora (Robert), ne do App Store.
 | Vzhled (2. 12.) | **Nesmí vypadat jako „AI slop“.** Styl **Apple Liquid Glass**: průsvitné skleněné panely, pod menu musí být **opravdu vidět terč**. |
 | Sklo jako kapka (2. 12.) | Dlaždice **průhlednější**, obraz terče pod ní **lehce zkroucený jako pod kapkou vody** (okraje lámou, střed zvětšuje). Výsledný vzor (2. 12.): **tlačítko kamery na zamčené obrazovce iOS** – čistý ostrý střed, lom jen v úzkém okraji, světlá hrana nahoře vlevo a dole vpravo. Řeší `js/lens.js` (Safari neumí zkreslení backdrop-filterem). |
 | Terč plastičtější (2. 12.) | Víc 3D: dráty s měkkým i kontaktním stínem a odleskem, čelo zapuštěné pod prstenec s čísly, ražená čísla, silnější zkosení obruče a stín terče na pozadí. |
+| Šipka u hráče (2. 12.) | Ve skorekartě ukazuje malá šipka hráče na řadě a při střídání **přeskočí** k dalšímu. |
+| Až 8 hráčů (2. 12.) | Hráčů může být až 8. Od 5 hráčů se terč zmenší a skorekarta zhustí, aby se vše vešlo na displej. |
+| Písmo PDC (2. 12.) | Robert chtěl písmo jako na turnajích PDC. Oficiální písmo nikde zveřejněné není (TV grafika používá vlastní písma vysílatelů). Styl = úzké tučné bezpatkové; nejblíž Barlow Semi Condensed (návrh 5). |
 | Terč (2. 12.) | Trochu **3D** a ať vypadá jako **skutečný sisalový terč** (struktura vláken, kovové dráty, stín). |
 | Písmo (2. 12.) | Původní písmo „nic moc“ → SF Pro / SF Rounded na iPhonu (záložní Inter), čísla zaoblená tabulková. Žádná emoji, vlastní čárové ikony. |
 

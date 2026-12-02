@@ -327,7 +327,7 @@ function renderSetup() {
       <button class="ic" data-act="pup" data-i="${i}" ${i === 0 ? 'disabled' : ''}>${I.up}</button>
       <button class="ic" data-act="pdel" data-i="${i}" ${setup.players.length <= 1 ? 'disabled' : ''}>${I.x}</button></div>`;
   });
-  h += `<button class="btn small" data-act="padd">${I.plus}<span>Přidat hráče</span></button>`;
+  h += `<button class="btn small" data-act="padd" ${setup.players.length >= 8 ? 'disabled' : ''}>${I.plus}<span>Přidat hráče${setup.players.length >= 8 ? ' (max 8)' : ''}</span></button>`;
   if (known.length) h += `<div class="chips">${known.slice(0, 12).map(n => `<button class="chip" data-act="pknown" data-name="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div>`;
   h += `</div><button class="btn primary big" data-act="start">Začít hru</button></div>`;
   app.innerHTML = h;
@@ -362,6 +362,32 @@ function camChipsHTML() {
 }
 function updateCamChips() { const el = document.querySelector('.camchips'); if (el) el.innerHTML = camChipsHTML(); }
 
+// šipka u hráče, který je na řadě – při střídání přeskočí k dalšímu
+const DART_PTR = '<svg viewBox="0 0 26 12" aria-hidden="true"><path class="fl" d="M1 1.5l6 4.5-6 4.5h4.2l4.3-4.5-4.3-4.5z"/><rect class="sh" x="8.5" y="5" width="7" height="2" rx="1"/><path class="br" d="M15 3.6h5.5l1.4 1.6h3.6l-3.6.8-1.4 1.6H15z"/></svg>';
+let ptrPos = null;
+function placeTurnPointer() {
+  const sc = document.querySelector('.panel.scorecard');
+  if (!sc || !game || game.over) { ptrPos = null; return; }
+  const row = sc.querySelector('tr.cur'), col = sc.querySelector('th.cur');
+  const b = sc.getBoundingClientRect();
+  let to, down = false;
+  if (row) { const r = row.getBoundingClientRect(); to = { x: r.left - b.left + 5, y: r.top - b.top + r.height / 2 - 6 }; }
+  else if (col) { const r = col.getBoundingClientRect(); to = { x: r.left - b.left + r.width / 2 - 13, y: r.top - b.top + 2 }; down = true; }
+  else { ptrPos = null; return; }
+  const el = document.createElement('div');
+  el.className = 'turnptr' + (down ? ' down' : '');
+  el.innerHTML = DART_PTR;
+  const from = ptrPos && ptrPos.down === down ? ptrPos : to;
+  el.style.transform = `translate(${from.x}px, ${from.y}px)`;
+  sc.appendChild(el);
+  if (from.x !== to.x || from.y !== to.y) {
+    el.getBoundingClientRect();
+    el.classList.add('hop');
+    el.style.transform = `translate(${to.x}px, ${to.y}px)`;
+  }
+  ptrPos = { ...to, down };
+}
+
 function renderGame() {
   if (screen !== 'game') return;
   if (!game) { go('home'); return; }
@@ -389,7 +415,7 @@ function renderGame() {
       <div class="kprow">${[1, 2, 3].map(m => `<button class="${kp.mult === m ? 'sel' : ''}" data-act="kpm" data-m="${m}">${m === 1 ? 'Single' : m === 2 ? 'Double' : 'Treble'}</button>`).join('')}</div>
       <div class="kpgrid">${[...Array(20)].map((_, i) => `<button data-act="kpn" data-n="${i + 1}">${i + 1}</button>`).join('')}
       <button data-act="kpn" data-n="25">${kp.mult === 2 ? 'Bull' : '25'}</button><button data-act="kpn" data-n="0">Mimo</button></div></div>` : '';
-  app.innerHTML = `<div class="game">
+  app.innerHTML = `<div class="game${g.players.length > 4 ? ' many' : ''}">
     <header class="gbar"><button class="ic" data-act="menu">${I.menu}</button>
       <div class="gtitle">${esc(gameName(g))}${g.opts.legs > 1 ? ` <small>· leg ${g.leg}</small>` : ''}</div>
       <div class="camchips">${camChipsHTML()}</div></header>
@@ -411,7 +437,7 @@ function renderGame() {
           ${kpHTML}
         </div>
         ${settings.source === 'sim' && settings.useCam ? `<div class="simrow"><button class="btn small" data-act="simthrow">${I.target}<span>Hod (simulace)</span></button><button class="btn small" data-act="simclear">${I.pull}<span>Vytáhnout</span></button><button class="btn small" data-act="preview">${I.eye}<span>Náhled</span></button></div>` : ''}
-        <div class="panel scorecard">${renderScore(g)}</div>
+        <div class="panel scorecard${g.players.length > 4 ? ' many' : ''}">${renderScore(g)}</div>
       </div>
     </div>${overlay}</div>`;
   const svg = document.getElementById('gboard');
@@ -422,6 +448,7 @@ function renderGame() {
     input(makeDart(q.x, q.y, 'manual'));
   });
   if (showPreview) attachPreview();
+  placeTurnPointer();
   if (g.over) requestAnimationFrame(() => applyLens(document.querySelector('.overlay .dlg'), svg));
 }
 
@@ -676,10 +703,10 @@ const actions = {
   resume: () => { undo = []; go('game'); },
   settype: el => { setup.type = el.dataset.type; LS.set('sipky.setup', setup); renderSetup(); },
   setopt: el => { setup.optsByType = setup.optsByType || {}; const o = setup.optsByType[setup.type] = setup.optsByType[setup.type] || {}; o[el.dataset.key] = JSON.parse(el.dataset.val); LS.set('sipky.setup', setup); renderSetup(); },
-  padd: () => { setup.players.push('Hráč ' + (setup.players.length + 1)); LS.set('sipky.setup', setup); renderSetup(); },
+  padd: () => { if (setup.players.length >= 8) return toast('Nejvíc 8 hráčů'); setup.players.push('Hráč ' + (setup.players.length + 1)); LS.set('sipky.setup', setup); renderSetup(); },
   pdel: el => { setup.players.splice(+el.dataset.i, 1); LS.set('sipky.setup', setup); renderSetup(); },
   pup: el => { const i = +el.dataset.i; [setup.players[i - 1], setup.players[i]] = [setup.players[i], setup.players[i - 1]]; LS.set('sipky.setup', setup); renderSetup(); },
-  pknown: el => { const n = el.dataset.name; if (setup.players.length === 1 && /^Hráč \d+$/.test(setup.players[0])) setup.players = [n]; else setup.players.push(n); LS.set('sipky.setup', setup); renderSetup(); },
+  pknown: el => { const n = el.dataset.name; if (setup.players.length >= 8) return toast('Nejvíc 8 hráčů'); if (setup.players.length === 1 && /^Hráč \d+$/.test(setup.players[0])) setup.players = [n]; else setup.players.push(n); LS.set('sipky.setup', setup); renderSetup(); },
   start: () => {
     unlockAudio();
     const names = setup.players.map(n => n.trim()).filter(Boolean);
@@ -809,6 +836,13 @@ function runDemo(kind) {
     screen = 'game'; renderGame();
     if (kind === 'menu') renderMenu();
     return;
+  }
+  if (kind === 'game8' || kind === 'cricket8') {
+    const names = ['Robert', 'Pepa', 'Jirka', 'Honza', 'Martin', 'Tomáš', 'Lukáš', 'Petr'];
+    const cr = kind === 'cricket8';
+    game = newGame(cr ? 'cricket' : 'x01', names, cr ? {} : { start: 501 });
+    for (let k = 0; k < 3 * 8 * 2 + 9; k++) { const n = [20, 19, 18, 17, 1, 5][k % 6], m = 1 + (k % 3); const [x, y] = regionCenter(n, m); addDart(game, { seg: n, mult: m, x, y, src: 'cam' }); if (game.turnDone) nextTurn(game); }
+    screen = 'game'; renderGame(); return;
   }
   if (kind === 'cricket') {
     game = newGame('cricket', ['Robert', 'Pepa', 'Jirka']);
