@@ -31,3 +31,8 @@ Postavit z **opačné strany** terče (velký úhel = přesnost). Potřeba inter
 Domů → **Profily a cíle** → napsat jméno → **Založit**. V profilu (ozubené kolečko) jde změnit barvu, přejmenovat
 a přidat cíl: vybrat druh (průměr, zavírání, doubly, 180 …) a hodnotu. Pokrok se počítá sám z odehraných her,
 splnění aplikace ohlásí po hře. Jméno profilu = jméno hráče ve hře.
+
+## Hráči a statistiky
+Nová hra → **Přidat z profilů** (statistiky se sbírají dlouhodobě) nebo **Přidat hosta**; z hosta jde založit profil tlačítkem „+ profil“.
+Statistiky → vybrat hráče a **Období** (týden, měsíc, rok, vše). Dole rekordy, vývoj po měsících a **Bilance se soupeři** –
+ťuknutím na soupeře srovnání, v čem je kdo lepší.

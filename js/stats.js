@@ -66,7 +66,9 @@ export function saveGame(g) {
     players: g.players.map(p => p.name), winner: g.winner != null ? g.players[g.winner].name : null,
     sum: summarize(g),
   });
-  if (h.length > 400) h.splice(0, h.length - 400);
+  // dlouhodobé statistiky: drží se až 3000 her; u starších než posledních 300 se zahodí jen body pro mapu zásahů
+  if (h.length > 3000) h.splice(0, h.length - 3000);
+  for (let i = 0; i < h.length - 300; i++) for (const s of Object.values(h[i].sum || {})) if (s.heat) delete s.heat;
   saveHistory(h);
 }
 
@@ -96,15 +98,16 @@ export function deletePlayer(name) {
   saveHistory(h);
 }
 
-export function playerStats(name) {
-  const games = loadHistory().filter(r => r.sum && r.sum[name]);
-  const st = { games: games.length, wins: 0, darts: 0, byType: {}, targets: {}, heat: [], recent: [], trend: [] };
+// since = jen hry od tohoto času (ms), 0 = vše
+export function playerStats(name, since = 0) {
+  const games = loadHistory().filter(r => r.sum && r.sum[name] && r.date >= since);
+  const st = { games: games.length, wins: 0, mp: 0, darts: 0, byType: {}, targets: {}, heat: [], recent: [], trend: [] };
   const x = { points: 0, tDarts: 0, f9p: 0, f9d: 0, t100: 0, t140: 0, t180: 0, hiTurn: 0, hiCo: 0, coAtt: 0, coHit: 0, bestLeg: null, legsWon: 0, games: 0 };
   const cr = { marks: 0, rounds: 0, games: 0 };
   const other = {};
   for (const r of games) {
     const s = r.sum[name];
-    if (s.won && r.players.length > 1) st.wins++;
+    if (r.players.length > 1) { st.mp++; if (s.won) st.wins++; }
     st.darts += s.darts;
     st.byType[r.type] = (st.byType[r.type] || 0) + 1;
     for (const [k, v] of Object.entries(s.targets || {})) { const t = st.targets[k] || (st.targets[k] = [0, 0]); t[0] += v[0]; t[1] += v[1]; }
@@ -130,7 +133,59 @@ export function playerStats(name) {
   st.recent = st.recent.reverse().slice(0, 30);
   st.trend = st.trend.slice(-30);
   st.x01 = x; st.cricket = cr; st.other = other;
+  st.dbl = (() => { let a = 0, hh = 0; for (const [k, [att, hit]] of Object.entries(st.targets)) if (/^D\d+$/.test(k)) { a += att; hh += hit; } return a ? hh / a * 100 : null; })();
   return st;
+}
+
+// rekordy za celou dobu, u každého datum
+export function playerRecords(name) {
+  const R = {};
+  const put = (k, v, d, lower = false) => { if (v == null || !isFinite(v)) return; if (!R[k] || (lower ? v < R[k].v : v > R[k].v)) R[k] = { v, d }; };
+  let streak = 0;
+  for (const r of loadHistory()) {
+    const s = r.sum && r.sum[name];
+    if (!s) continue;
+    if (r.players.length > 1) { streak = s.won ? streak + 1 : 0; put('streak', streak, r.date); }
+    if (r.type === 'x01') {
+      put('hiTurn', s.hiTurn || null, r.date); put('hiCo', s.hiCo || null, r.date);
+      if (s.tDarts >= 9) put('bestAvg', s.points / s.tDarts * 3, r.date);
+      if (s.f9d >= 9) put('bestF9', s.f9p / s.f9d * 3, r.date);
+      if (s.bestLeg) put('bestLeg', s.bestLeg, r.date, true);
+      if (s.t180) put('most180', s.t180, r.date);
+    } else if (r.type === 'cricket' && s.rounds >= 5) put('bestMpr', s.marks / s.rounds, r.date);
+  }
+  return R;
+}
+
+// průměr X01 a počet her po měsících (posledních n měsíců, i prázdné)
+export function monthlyStats(name, n = 12) {
+  const now = new Date(), out = [];
+  for (let i = n - 1; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); out.push({ y: d.getFullYear(), m: d.getMonth(), points: 0, tDarts: 0, games: 0, wins: 0 }); }
+  for (const r of loadHistory()) {
+    const s = r.sum && r.sum[name];
+    if (!s) continue;
+    const d = new Date(r.date), b = out.find(o => o.y === d.getFullYear() && o.m === d.getMonth());
+    if (!b) continue;
+    b.games++; if (s.won && r.players.length > 1) b.wins++;
+    if (r.type === 'x01') { b.points += s.points || 0; b.tDarts += s.tDarts || 0; }
+  }
+  return out.map(o => ({ ...o, avg: o.tDarts ? o.points / o.tDarts * 3 : null }));
+}
+
+// bilance proti ostatním: společné hry, výhry, prohry
+export function headToHead(name, since = 0) {
+  const m = new Map();
+  for (const r of loadHistory()) {
+    if (r.date < since || !r.sum || !r.sum[name] || r.players.length < 2) continue;
+    for (const o of r.players) {
+      if (o === name) continue;
+      const e = m.get(o) || { name: o, games: 0, w: 0, l: 0, last: 0 };
+      e.games++; e.last = Math.max(e.last, r.date);
+      if (r.winner === name) e.w++; else if (r.winner === o) e.l++;
+      m.set(o, e);
+    }
+  }
+  return [...m.values()].sort((a, b) => b.games - a.games);
 }
 
 export const TYPE_NAMES = Object.fromEntries(Object.entries(GAMES).map(([k, v]) => [k, v.title]));

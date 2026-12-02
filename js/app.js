@@ -3,13 +3,13 @@ import { CameraUnit, CAL_POINTS, defaultCalPoints, listCameras } from './camera.
 import { Fusion } from './detector.js';
 import { solveH, apply } from './homography.js';
 import { GAMES, newGame, addDart, nextTurn, gameName, turnTotal, hint, renderScore, announce } from './games.js';
-import { saveGame, knownPlayers, playerStats, removeRecord, loadHistory, deletePlayer, renamePlayer } from './stats.js';
+import { saveGame, knownPlayers, playerStats, removeRecord, loadHistory, deletePlayer, renamePlayer, playerRecords, monthlyStats, headToHead } from './stats.js';
 import { loadProfiles, addProfile, updateProfile, deleteProfile, profileByName, GOAL_TYPES, COLORS, goalState, goalText, fmtValue, checkGoals } from './profiles.js';
 import { Link } from './net.js';
 import { SimWorld, SimCamera } from './sim.js';
 import { applyLens } from './lens.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 3';
+const VERSION = '3. 12. – 4';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -55,7 +55,7 @@ let undo = [];
 let screen = 'home';
 let editSlot = null;
 let kp = { open: false, mult: 1 };
-let statsPlayer = null;
+let statsPlayer = null, statsPeriod = 'all', statsVs = null;
 let profEdit = null, profGType = 'avg';
 let showPreview = false;
 
@@ -320,7 +320,9 @@ function renderHome() {
 function renderSetup() {
   const E = GAMES[setup.type];
   const opts = { ...E.defaults, ...(setup.optsByType?.[setup.type] || {}) };
-  const known = [...new Set([...loadProfiles().map(p => p.name), ...knownPlayers()])].filter(n => !setup.players.includes(n));
+  const profs = loadProfiles(), profNames = profs.map(p => p.name);
+  const freeProfs = profs.filter(p => !setup.players.includes(p.name));
+  const others = knownPlayers().filter(n => !setup.players.includes(n) && !profNames.includes(n) && !/^(Hráč|Host) \d+$/.test(n));
   let h = `<div class="page"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Nová hra</h2></header>
   <h3>Hra</h3><div class="games">`;
   for (const [k, g] of Object.entries(GAMES)) h += `<button class="gcard ${k === setup.type ? 'sel' : ''}" data-act="settype" data-type="${k}">${esc(g.title)}</button>`;
@@ -335,12 +337,16 @@ function renderSetup() {
   }
   h += `<h3>Hráči (pořadí hodu)</h3><div class="players">`;
   setup.players.forEach((n, i) => {
-    h += `<div class="prow"><span class="pn">${i + 1}.</span><input value="${esc(n)}" data-pi="${i}" class="pname">
+    const pr = profileByName(n);
+    h += `<div class="prow"><span class="pn">${pr ? `<i class="pdot" style="background:${pr.color}"></i>` : i + 1 + '.'}</span><input value="${esc(n)}" data-pi="${i}" class="pname">
+      ${pr ? '' : `<button class="chip guest" data-act="pmkprof" data-i="${i}" title="Uložit jako profil">host · ${I.plus}profil</button>`}
       <button class="ic" data-act="pup" data-i="${i}" ${i === 0 ? 'disabled' : ''}>${I.up}</button>
       <button class="ic" data-act="pdel" data-i="${i}" ${setup.players.length <= 1 ? 'disabled' : ''}>${I.x}</button></div>`;
   });
-  h += `<button class="btn small" data-act="padd" ${setup.players.length >= 8 ? 'disabled' : ''}>${I.plus}<span>Přidat hráče${setup.players.length >= 8 ? ' (max 8)' : ''}</span></button>`;
-  if (known.length) h += `<div class="chips">${known.slice(0, 14).map(n => { const pr = profileByName(n); return `<button class="chip" data-act="pknown" data-name="${esc(n)}">${pr ? `<i class="pdot" style="background:${pr.color}"></i>` : '+ '}${esc(n)}</button>`; }).join('')}</div>`;
+  if (freeProfs.length) h += `<div class="plabel">Přidat z profilů</div><div class="chips">${freeProfs.map(p => `<button class="chip" data-act="pknown" data-name="${esc(p.name)}"><i class="pdot" style="background:${p.color}"></i>${esc(p.name)}</button>`).join('')}</div>`;
+  h += `<button class="btn small" data-act="padd" ${setup.players.length >= 8 ? 'disabled' : ''}>${I.plus}<span>Přidat hosta${setup.players.length >= 8 ? ' (max 8)' : ''}</span></button>`;
+  if (!profs.length) h += `<p class="help">Tip: v <b>Profily a cíle</b> si založ profil – statistiky se ti pak budou sbírat dlouhodobě.</p>`;
+  if (others.length) h += `<div class="plabel">Dříve hráli</div><div class="chips">${others.slice(0, 12).map(n => `<button class="chip" data-act="pknown" data-name="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div>`;
   h += `</div><button class="btn primary big" data-act="start">Začít hru</button></div>`;
   app.innerHTML = h;
 }
@@ -801,35 +807,73 @@ function addGoal(v) {
 }
 
 // ---------- statistiky ----------
+const PERIODS = [['week', 'Týden', 7], ['month', 'Měsíc', 30], ['year', 'Rok', 365], ['all', 'Vše', 0]];
+const MONTHS = ['led', 'úno', 'bře', 'dub', 'kvě', 'čvn', 'čvc', 'srp', 'zář', 'říj', 'lis', 'pro'];
+const fmtD = d => new Date(d).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric', year: '2-digit' });
+const avgOf = x => x.tDarts ? x.points / x.tDarts * 3 : null;
+
 function renderStats() {
-  const names = knownPlayers();
+  // profily první, pak ostatní hráči z historie
+  const profs = loadProfiles(), names = [...new Set([...profs.map(p => p.name), ...knownPlayers()])];
   if (!statsPlayer || !names.includes(statsPlayer)) statsPlayer = names[0] || null;
   let h = `<div class="page stats"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Statistiky</h2></header>`;
   if (!statsPlayer) { app.innerHTML = h + '<p class="help">Zatím žádné dohrané hry.</p></div>'; return; }
-  h += `<div class="chips">${names.map(n => `<button class="chip ${n === statsPlayer ? 'sel' : ''}" data-act="statsp" data-name="${esc(n)}">${esc(n)}</button>`).join('')}</div>`;
-  const s = playerStats(statsPlayer), x = s.x01;
+  const dot = n => { const p = profileByName(n); return p ? `<i class="pdot" style="background:${p.color}"></i>` : ''; };
+  h += `<div class="chips">${names.map(n => `<button class="chip ${n === statsPlayer ? 'sel' : ''}" data-act="statsp" data-name="${esc(n)}">${dot(n)}${esc(n)}</button>`).join('')}</div>`;
+  const per = PERIODS.find(p => p[0] === statsPeriod) || PERIODS[3], since = per[2] ? Date.now() - per[2] * 864e5 : 0;
+  h += `<div class="opt"><span>Období</span><div class="seg">${PERIODS.map(([k, l]) => `<button class="${k === per[0] ? 'sel' : ''}" data-act="statsper" data-v="${k}">${l}</button>`).join('')}</div></div>`;
+  if (statsVs) return renderCompare(h, since, per);
+  const s = playerStats(statsPlayer, since), x = s.x01;
   const tile = (l, v, sub = '') => `<div class="tile"><div class="tv">${v}</div><div class="tl">${l}</div>${sub ? `<div class="ts">${sub}</div>` : ''}</div>`;
   const pct = (a, b) => b ? Math.round(a / b * 100) + ' %' : '–';
-  h += `<div class="tiles">
-    ${tile('Her', s.games)}${tile('Výher', s.wins)}${tile('Šipek', s.darts)}
-    ${tile('Průměr (3 š.)', x.tDarts ? (x.points / x.tDarts * 3).toFixed(1) : '–', 'X01')}
+  if (!s.games) h += `<p class="help">V tomhle období žádná hra.</p>`;
+  else h += `<h3>Přehled · ${per[1].toLowerCase()}</h3><div class="tiles">
+    ${tile('Her', s.games)}${tile('Výher', s.wins, s.mp ? pct(s.wins, s.mp) : '')}${tile('Šipek', s.darts)}
+    ${tile('Průměr (3 š.)', avgOf(x) ? avgOf(x).toFixed(1) : '–', 'X01')}
     ${tile('Prvních 9', x.f9d ? (x.f9p / x.f9d * 3).toFixed(1) : '–')}
-    ${tile('Checkout', pct(x.coHit, x.coAtt), `${x.coHit}/${x.coAtt}`)}
+    ${tile('Zavírání', pct(x.coHit, x.coAtt), `${x.coHit}/${x.coAtt}`)}
+    ${tile('Doubly', s.dbl != null ? Math.round(s.dbl) + ' %' : '–')}
     ${tile('Nejvyšší zavření', x.hiCo || '–')}${tile('Nejlepší leg', x.bestLeg ? x.bestLeg + ' š.' : '–')}
-    ${tile('Nejvyšší nához', x.hiTurn || '–')}
+    ${tile('Nejvyšší nához', x.hiTurn || '–')}${tile('Bodů naházeno', x.points)}
     ${tile('100+', x.t100)}${tile('140+', x.t140)}${tile('180', x.t180)}
     ${tile('Kriket MPR', s.cricket.rounds ? (s.cricket.marks / s.cricket.rounds).toFixed(2) : '–')}
   </div>`;
-  if (s.trend.length > 1) {
-    const vs = s.trend.map(t => t.v), mn = Math.min(...vs) - 2, mx = Math.max(...vs) + 2, W = 300, H = 80;
-    const pts = vs.map((v, i) => `${(i / (vs.length - 1) * W).toFixed(1)},${(H - (v - mn) / (mx - mn) * H).toFixed(1)}`).join(' ');
-    h += `<h3>Vývoj průměru X01 (posledních ${vs.length} her)</h3><svg class="trend" viewBox="-30 -8 ${W + 40} ${H + 16}"><polyline points="${pts}"/>
-      <text x="-4" y="4" text-anchor="end">${mx.toFixed(0)}</text><text x="-4" y="${H}" text-anchor="end">${mn.toFixed(0)}</text></svg>`;
+  // rekordy
+  const R = playerRecords(statsPlayer);
+  const rec = (k, l, f) => R[k] ? tile(l, f(R[k].v), fmtD(R[k].d)) : '';
+  const recs = [rec('bestAvg', 'Nejlepší průměr', v => v.toFixed(1)), rec('bestF9', 'Nejlepších 9', v => v.toFixed(1)), rec('hiTurn', 'Nejvyšší nához', v => v),
+    rec('hiCo', 'Nejvyšší zavření', v => v), rec('bestLeg', 'Nejkratší leg', v => v + ' š.'), rec('most180', '180 v zápase', v => v),
+    rec('bestMpr', 'Kriket MPR', v => v.toFixed(2)), rec('streak', 'Výher v řadě', v => v)].join('');
+  if (recs) h += `<h3>Rekordy (celkově)</h3><div class="tiles">${recs}</div>`;
+  // vývoj po měsících
+  const M = monthlyStats(statsPlayer, 12);
+  if (M.some(m => m.games)) {
+    const mx = Math.max(10, ...M.map(m => m.avg || 0)), mg = Math.max(1, ...M.map(m => m.games));
+    h += `<h3>Vývoj po měsících</h3><div class="months">${M.map(m => `<div class="mo" title="${m.games} her">
+      <span class="mv">${m.avg ? m.avg.toFixed(0) : ''}</span>
+      <div class="mb"><i style="height:${m.avg ? m.avg / mx * 100 : 0}%"></i></div>
+      <div class="mg"><i style="width:${m.games / mg * 100}%"></i></div>
+      <span class="ml">${MONTHS[m.m]}</span></div>`).join('')}</div><p class="help small">Sloupec = průměr X01 na 3 šipky, čárka pod ním = počet her v měsíci.</p>`;
   }
-  // double
+  // bilance
+  const hh = headToHead(statsPlayer, since);
+  if (hh.length) {
+    h += `<h3>Bilance se soupeři · ${per[1].toLowerCase()}</h3><div class="h2h">${hh.map(e => {
+      const t = e.w + e.l;
+      return `<button class="h2r" data-act="statsvs" data-name="${esc(e.name)}"><span class="hn">${dot(e.name)}${esc(e.name)}</span>
+        <span class="hs"><b class="w">${e.w}</b> : <b class="l">${e.l}</b>${e.games > t ? ` <small>(${e.games} her)</small>` : ''}</span>
+        <span class="hb"><i style="width:${t ? e.w / t * 100 : 50}%"></i></span>${I.chev}</button>`;
+    }).join('')}</div>`;
+  }
+  if (s.trend.length > 1) {
+    const vs = s.trend.map(t => t.v), mn = Math.min(...vs) - 2, mxx = Math.max(...vs) + 2, W = 300, H = 80;
+    const pts = vs.map((v, i) => `${(i / (vs.length - 1) * W).toFixed(1)},${(H - (v - mn) / (mxx - mn) * H).toFixed(1)}`).join(' ');
+    h += `<h3>Průměr X01 v posledních ${vs.length} hrách</h3><svg class="trend" viewBox="-30 -8 ${W + 40} ${H + 16}"><polyline points="${pts}"/>
+      <text x="-4" y="4" text-anchor="end">${mxx.toFixed(0)}</text><text x="-4" y="${H}" text-anchor="end">${mn.toFixed(0)}</text></svg>`;
+  }
   const dbl = Object.entries(s.targets).filter(([k]) => /^D\d+$|^Bull$/.test(k)).sort((a, b) => (parseInt(a[0].slice(1)) || 25) - (parseInt(b[0].slice(1)) || 25));
   if (dbl.length) {
-    h += `<h3>Úspěšnost na double</h3><div class="dbl">${dbl.map(([k, [a, hh]]) => `<div class="dc"><b>${k}</b><div class="bar"><i style="width:${a ? hh / a * 100 : 0}%"></i></div><span>${pct(hh, a)} <small>${hh}/${a}</small></span></div>`).join('')}</div>`;
+    h += `<h3>Úspěšnost na double</h3><div class="dbl">${dbl.map(([k, [a, hh2]]) => `<div class="dc"><b>${k}</b><div class="bar"><i style="width:${a ? hh2 / a * 100 : 0}%"></i></div><span>${pct(hh2, a)} <small>${hh2}/${a}</small></span></div>`).join('')}</div>`;
   }
   const OT = { 'atc-any': 'Around the Clock (nejméně šipek)', 'atc-single': 'ATC single', 'atc-double': 'ATC double', 'atc-triple': 'ATC treble', doubles: 'Doublové kolečko (nejméně šipek)', 'doubles-pct': 'Doublové kolečko s limitem (úspěšnost %)', bobs27: "Bob's 27", shanghai: 'Shanghai', halveit: 'Halve-It', scoring: 'Sčítání', parchis: 'Parchís (nejvíc vyhození v jedné hře)', killer: 'Killer (vzaté životy)', c121: '121 (nejvyšší zavřený cíl)', checkouts: 'Náhodná zavření (úspěšnost %)' };
   const oth = Object.entries(s.other);
@@ -839,11 +883,45 @@ function renderStats() {
     h += `</tbody></table>`;
   }
   if (s.heat.length) {
-    const dots = s.heat.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.2"/>`).join('');
+    const dots = s.heat.map(([x2, y]) => `<circle cx="${x2}" cy="${y}" r="3.2"/>`).join('');
     h += `<h3>Kam šipky padají (${s.heat.length})</h3><div class="heat">${boardSVG(`<g class="hdots">${dots}</g>`)}</div>`;
   }
-  h += `<h3>Poslední hry</h3><div class="recent">${s.recent.map(r => `<div class="rg"><span>${new Date(r.date).toLocaleDateString('cs-CZ')} ${esc(r.title)}</span><span>${r.players.length > 1 ? (r.won ? 'výhra' : 'prohra') : ''} ${r.s.tDarts ? 'Ø ' + (r.s.points / r.s.tDarts * 3).toFixed(1) : r.s.score != null ? r.s.score : ''}</span></div>`).join('')}</div>`;
+  if (s.recent.length) h += `<h3>Poslední hry</h3><div class="recent">${s.recent.map(r => `<div class="rg"><span>${new Date(r.date).toLocaleDateString('cs-CZ')} ${esc(r.title)}</span><span>${r.players.length > 1 ? (r.won ? 'výhra' : 'prohra') : ''} ${r.s.tDarts ? 'Ø ' + (r.s.points / r.s.tDarts * 3).toFixed(1) : r.s.score != null ? r.s.score : ''}</span></div>`).join('')}</div>`;
   h += `<button class="btn danger small" data-act="delplayer">Smazat statistiky hráče ${esc(statsPlayer)}</button></div>`;
+  app.innerHTML = h;
+}
+
+// srovnání dvou hráčů: bilance vzájemných her a v čem je kdo lepší
+function renderCompare(h, since, per) {
+  const A = statsPlayer, B = statsVs, a = playerStats(A, since), b = playerStats(B, since);
+  const e = headToHead(A, since).find(q => q.name === B) || { games: 0, w: 0, l: 0 };
+  const dot = n => { const p = profileByName(n); return `<i class="pdot big" style="background:${p ? p.color : '#888'}"></i>`; };
+  h += `<button class="btn small" data-act="statsvs" data-name="">${I.back}<span>Zpět</span></button>
+    <div class="vshead panel"><div class="vp">${dot(A)}<b>${esc(A)}</b></div><div class="vsc"><div><span class="w">${e.w}</span> : <span class="l">${e.l}</span></div><small>${e.games} společných her · ${per[1].toLowerCase()}</small></div><div class="vp">${dot(B)}<b>${esc(B)}</b></div></div>`;
+  const mpr = st => st.cricket.rounds ? st.cricket.marks / st.cricket.rounds : null;
+  const per1 = (st, k) => st.x01.games ? st.x01[k] / st.x01.games : null;
+  const rows = [
+    ['Průměr (3 š.)', avgOf(a.x01), avgOf(b.x01), v => v.toFixed(1)],
+    ['Prvních 9', a.x01.f9d ? a.x01.f9p / a.x01.f9d * 3 : null, b.x01.f9d ? b.x01.f9p / b.x01.f9d * 3 : null, v => v.toFixed(1)],
+    ['Zavírání %', a.x01.coAtt ? a.x01.coHit / a.x01.coAtt * 100 : null, b.x01.coAtt ? b.x01.coHit / b.x01.coAtt * 100 : null, v => Math.round(v) + ' %'],
+    ['Doubly %', a.dbl, b.dbl, v => Math.round(v) + ' %'],
+    ['Nejvyšší zavření', a.x01.hiCo || null, b.x01.hiCo || null, v => v],
+    ['Nejvyšší nához', a.x01.hiTurn || null, b.x01.hiTurn || null, v => v],
+    ['Nejlepší leg', a.x01.bestLeg, b.x01.bestLeg, v => v + ' š.', true],
+    ['180 na zápas', per1(a, 't180'), per1(b, 't180'), v => v.toFixed(2)],
+    ['100+ na zápas', a.x01.games ? (a.x01.t100 + a.x01.t140 + a.x01.t180) / a.x01.games : null, b.x01.games ? (b.x01.t100 + b.x01.t140 + b.x01.t180) / b.x01.games : null, v => v.toFixed(1)],
+    ['Kriket MPR', mpr(a), mpr(b), v => v.toFixed(2)],
+    ['Výher %', a.mp ? a.wins / a.mp * 100 : null, b.mp ? b.wins / b.mp * 100 : null, v => Math.round(v) + ' %'],
+  ];
+  let better = 0, worse = 0;
+  h += `<div class="cmp">${rows.map(([l, va, vb, f, lower]) => {
+    if (va == null && vb == null) return '';
+    const win = va != null && vb != null && va !== vb ? ((lower ? va < vb : va > vb) ? 'a' : 'b') : '';
+    if (win === 'a') better++; else if (win === 'b') worse++;
+    const tot = (va || 0) + (vb || 0), wa = lower ? (vb || 0) : (va || 0);
+    return `<div class="cr"><span class="ca ${win === 'a' ? 'win' : ''}">${va != null ? f(va) : '–'}</span><span class="cl">${l}<span class="cbar"><i style="width:${va != null && vb != null && tot ? wa / tot * 100 : 50}%"></i></span></span><span class="cb ${win === 'b' ? 'win' : ''}">${vb != null ? f(vb) : '–'}</span></div>`;
+  }).join('')}</div>
+  <p class="help center">${esc(A)} je lepší v <b>${better}</b> ${better === 1 ? 'věci' : 'věcech'}, ${esc(B)} v <b>${worse}</b>.</p></div>`;
   app.innerHTML = h;
 }
 
@@ -903,10 +981,15 @@ const actions = {
   resume: () => { undo = []; go('game'); },
   settype: el => { setup.type = el.dataset.type; LS.set('sipky.setup', setup); renderSetup(); },
   setopt: el => { setup.optsByType = setup.optsByType || {}; const o = setup.optsByType[setup.type] = setup.optsByType[setup.type] || {}; o[el.dataset.key] = JSON.parse(el.dataset.val); LS.set('sipky.setup', setup); renderSetup(); },
-  padd: () => { if (setup.players.length >= 8) return toast('Nejvíc 8 hráčů'); setup.players.push('Hráč ' + (setup.players.length + 1)); LS.set('sipky.setup', setup); renderSetup(); },
+  pmkprof: el => {
+    const n = setup.players[+el.dataset.i], r = addProfile(n);
+    if (r.err) return toast(r.err);
+    toast(`Profil ${r.profile.name} založen – statistiky se budou sbírat`); renderSetup();
+  },
+  padd: () => { if (setup.players.length >= 8) return toast('Nejvíc 8 hráčů'); let k = 1; while (setup.players.includes('Host ' + k)) k++; setup.players.push('Host ' + k); LS.set('sipky.setup', setup); renderSetup(); },
   pdel: el => { setup.players.splice(+el.dataset.i, 1); LS.set('sipky.setup', setup); renderSetup(); },
   pup: el => { const i = +el.dataset.i; [setup.players[i - 1], setup.players[i]] = [setup.players[i], setup.players[i - 1]]; LS.set('sipky.setup', setup); renderSetup(); },
-  pknown: el => { const n = el.dataset.name; if (setup.players.length >= 8) return toast('Nejvíc 8 hráčů'); if (setup.players.length === 1 && /^Hráč \d+$/.test(setup.players[0])) setup.players = [n]; else setup.players.push(n); LS.set('sipky.setup', setup); renderSetup(); },
+  pknown: el => { const n = el.dataset.name; if (setup.players.length >= 8) return toast('Nejvíc 8 hráčů'); if (setup.players.length === 1 && /^(Hráč|Host) \d+$/.test(setup.players[0])) setup.players = [n]; else setup.players.push(n); LS.set('sipky.setup', setup); renderSetup(); },
   start: () => {
     unlockAudio();
     const names = setup.players.map(n => n.trim()).filter(Boolean);
@@ -964,7 +1047,9 @@ const actions = {
   calempty: () => { if (cam) cam.det.markEmpty(); toast('Prázdný terč zapamatován'); },
   calsim: () => { if (sim) { cal.pts = sim.calibPoints(1); delete cal.fresh; applyCal(); toast('Zkalibrováno'); } },
   src: el => { settings.source = el.dataset.v; saveSettings(); stopCamera(); cal = LS.get('sipky.cal', null); if (cal && (!!cal.sim) !== (settings.source === 'sim')) cal = null; if (cam) cam.cal = null; renderCalib(); },
-  statsp: el => { statsPlayer = el.dataset.name; renderStats(); },
+  statsp: el => { statsPlayer = el.dataset.name; statsVs = null; renderStats(); },
+  statsper: el => { statsPeriod = el.dataset.v; renderStats(); },
+  statsvs: el => { statsVs = el.dataset.name || null; renderStats(); window.scrollTo(0, 0); },
   delplayer: () => { if (confirm(`Smazat statistiky hráče ${statsPlayer}?`)) { deletePlayer(statsPlayer); statsPlayer = null; renderStats(); } },
   setb: el => { settings[el.dataset.k] = el.dataset.v === '1'; saveSettings(); renderSettings(); },
   wipe: () => { if (confirm('Opravdu smazat všechny hry, statistiky i kalibraci?')) { localStorage.clear(); location.reload(); } },
