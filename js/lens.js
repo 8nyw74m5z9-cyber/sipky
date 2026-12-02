@@ -21,7 +21,9 @@ function sdf(px, py, hw, hh, r) {
 export function applyLens(dlg, svg) {
   if (!dlg || !svg || !svg.getScreenCTM) return;
   dlg.querySelector(':scope > canvas.lens')?.remove();
-  const rect = dlg.getBoundingClientRect();
+  // skutečná velikost bez animace (transform ji zmenšuje), střed se škálováním nemění
+  const br = dlg.getBoundingClientRect(), ow = dlg.offsetWidth, oh = dlg.offsetHeight;
+  const rect = { width: ow, height: oh, left: br.left + br.width / 2 - ow / 2, top: br.top + br.height / 2 - oh / 2 };
   const M = svg.getScreenCTM();
   if (!M || rect.width < 10) return;
   const { data: T, N } = texture();
@@ -74,5 +76,8 @@ export function applyLens(dlg, svg) {
     }
   }
   ctx.putImageData(out, 0, 0);
-  dlg.prepend(cv);
+  // jako pozadí dlaždice: neposouvá se s obsahem, když se nabídka roluje
+  dlg.style.backgroundImage = `url(${cv.toDataURL()})`;
+  dlg.style.backgroundSize = '100% 100%';
+  dlg.style.backgroundRepeat = 'no-repeat';
 }

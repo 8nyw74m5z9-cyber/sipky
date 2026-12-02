@@ -151,6 +151,7 @@ async function ensureCamera() {
     } else {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Prohlížeč nepovoluje kameru (je potřeba https).');
       await cam.startVideo(settings.deviceId);
+      if (settings.zoom) await cam.setZoom(settings.zoom);
       if (cal && cal.sim) cal = null;
     }
   }
@@ -543,6 +544,7 @@ async function renderCalib() {
     ${settings.source === 'sim' ? `<div class="row"><button class="btn small" data-act="calsim">Auto (simulace)</button><button class="btn small" data-act="simthrow">${I.target}<span>Hod</span></button><button class="btn small" data-act="simclear">${I.pull}<span>Vytáhnout</span></button></div>` : ''}
     <div class="opt"><span>Zdroj</span><div class="seg"><button class="${settings.source === 'camera' ? 'sel' : ''}" data-act="src" data-v="camera">Kamera</button><button class="${settings.source === 'sim' ? 'sel' : ''}" data-act="src" data-v="sim">Simulace</button></div></div>
     <div class="opt"><span>Kamera</span><select id="camsel"><option value="">Zadní (výchozí)</option></select></div>
+    <div class="opt" id="zoomrow"></div>
     <div class="opt"><span>Poloha kamery</span><select id="sidesel">
       ${[['auto', 'Automaticky (z kalibrace)'], ['left', 'Vlevo'], ['right', 'Vpravo'], ['below-left', 'Vlevo dole'], ['below-right', 'Vpravo dole'], ['below', 'Dole'], ['above', 'Nahoře']].map(([v, l]) => `<option value="${v}" ${cal && cal.side === v ? 'selected' : ''}>${l}</option>`).join('')}
     </select></div>
@@ -560,8 +562,9 @@ async function renderCalib() {
   const sel = document.getElementById('camsel');
   if (sel) {
     for (const d of devices) { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || 'Kamera'; if (d.deviceId === settings.deviceId) o.selected = true; sel.appendChild(o); }
-    sel.onchange = async () => { settings.deviceId = sel.value || null; saveSettings(); stopCamera(); renderCalib(); };
+    sel.onchange = async () => { settings.deviceId = sel.value || null; settings.zoom = null; saveSettings(); stopCamera(); renderCalib(); };
   }
+  setupZoom();
   document.getElementById('sidesel').onchange = e => { cal.side = e.target.value; applyCal(); };
   document.getElementById('sens').oninput = e => { cal.sens = +e.target.value; cam.det.sens = cal.sens; LS.set('sipky.cal', cal); };
   setupCalCanvas();
@@ -570,6 +573,23 @@ async function renderCalib() {
   if (cal && cal.fresh && !calAutoTried) { calAutoTried = true; setTimeout(() => { if (screen === 'calib') actions.calauto(true); }, 1200); }
 }
 let calAutoTried = false;
+// zoom: dál od terče a pořád dost velký obraz; po změně se terč hledá znovu
+function setupZoom() {
+  const zr = document.getElementById('zoomrow');
+  if (!zr) return;
+  if (settings.source !== 'camera') { zr.remove(); return; }
+  const z = cam && cam.zoomInfo();
+  if (!z) { zr.innerHTML = '<span>Zoom</span><small class="zhint">Tahle kamera zoom v prohlížeči neumí – zkus v „Kamera“ vybrat teleobjektiv.</small>'; return; }
+  const max = Math.min(z.max, 10), val = Math.min(max, Math.max(z.min, settings.zoom || z.cur));
+  zr.innerHTML = `<span>Zoom <b id="zoomv">${val.toFixed(1)}×</b></span><input type="range" id="zoom" min="${z.min}" max="${max}" step="${z.step}" value="${val}">`;
+  const inp = zr.querySelector('input');
+  inp.oninput = () => { document.getElementById('zoomv').textContent = (+inp.value).toFixed(1) + '×'; cam.setZoom(+inp.value); };
+  inp.onchange = () => {
+    settings.zoom = +inp.value; saveSettings();
+    toast('Zoom změněn – hledám terč znovu');
+    setTimeout(() => { if (screen === 'calib') actions.calauto(); }, 900);
+  };
+}
 function applyCal() {
   LS.set('sipky.cal', cal);
   const wasRunning = cam.running;

@@ -81,6 +81,7 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 .opt > span { color: var(--mut); font-weight: 500; }
 .opt select { flex: 1; max-width: 320px; border-radius: 12px; padding: 10px; -webkit-appearance: none; appearance: none; }
 .opt input[type=range] { flex: 1; max-width: 320px; accent-color: var(--green); }
+.opt .zhint { color: var(--mut); flex: 1 1 200px; text-align: right; line-height: 1.35; }
 .seg { display: flex; border-radius: 14px; padding: 3px; gap: 2px; flex-wrap: wrap; }
 .seg button { background: transparent; border: 0; padding: 8px 13px; border-radius: 11px; cursor: pointer; font-weight: 600; font-size: 15px; color: var(--mut); }
 .seg button.sel { background: rgba(255, 255, 255, .24); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 2px 8px rgba(0, 0, 0, .25); }
@@ -157,9 +158,9 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
   border: 1px solid rgba(255, 255, 255, .3);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 0 18px rgba(255, 255, 255, .07), inset 0 -1px 0 rgba(255, 255, 255, .12), 0 24px 60px rgba(0, 0, 0, .38);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 0 0 1px rgba(255, 255, 255, .12), 0 30px 60px rgba(0, 0, 0, .35);
-  animation: pop .28s cubic-bezier(.2, .9, .3, 1.15); }
+  animation: fade .22s ease; }
 .dlg h2 { text-align: center; }
-.dlg .btn { background: linear-gradient(170deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .03)); -webkit-backdrop-filter: none; backdrop-filter: none; border-color: rgba(255, 255, 255, .16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3); text-shadow: none; }
+.dlg .btn { background: linear-gradient(170deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .03)), rgba(0, 0, 0, .28); -webkit-backdrop-filter: none; backdrop-filter: none; border-color: rgba(255, 255, 255, .16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3); text-shadow: none; }
 .dlg .btn.danger { color: #ff9d96; }
 .dlg .btn.primary { background: linear-gradient(160deg, rgba(120, 255, 160, .5), rgba(30, 160, 80, .5)); }
 
@@ -207,7 +208,9 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 /* kapka vody pod dlaždicí */
 .dlg > canvas.lens { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; z-index: 0; pointer-events: none; filter: saturate(1.08); }
 .dlg > :not(canvas.lens) { position: relative; z-index: 1; }
-.dlg .btn, .dlg h2, .dlg .wn { text-shadow: 0 1px 3px rgba(0, 0, 0, .45); }
+/* bílé písmo s černým obrysem, aby bylo čitelné i nad terčem */
+.dlg .btn, .dlg h2, .dlg .wn, .dlg p, .dlg .who { text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 0 5px rgba(0, 0, 0, .85); }
+.dlg .btn svg { filter: drop-shadow(1px 0 0 #000) drop-shadow(-1px 0 0 #000) drop-shadow(0 1px 0 #000) drop-shadow(0 -1px 0 #000); }
 
 /* šipka u hráče na řadě */
 .panel.scorecard { position: relative; }

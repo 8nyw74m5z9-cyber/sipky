@@ -11,6 +11,7 @@ Sdílet → **Přidat na plochu**. Data (hry, statistiky, kalibrace) zůstávaj�
    Žlutá síť musí sedět na dráty a číslo 20 u dvacítky; když je jinde, otočit tlačítky ↺/↻.
    Když automatika terč nenajde: přetáhnout 5 bodů ručně (průsečíky vnějšího drátu double s dráty 20|1, 6|10, 3|19, 11|14
    a střed bullu), při tažení se ukáže lupa, a **Uložit kalibraci.**
+   Telefon dál od terče: v kalibraci posunout **Zoom** (terč se pak najde znovu sám).
 3. Terč musí být prázdný → případně „Terč je prázdný“.
 4. Nová hra → hráči → Začít. Šipky se zapisují samy, po vytažení šipek se přepne hráč.
 5. Chyba? Klepnout na hod (políčko 1–3) a opravit klepnutím na terč nebo klávesnicí (⌨). „Zpět“ vrací poslední krok.

@@ -50,6 +50,26 @@ export class CameraUnit {
     return v;
   }
 
+  // zoom kamery (iPhone přepne i na teleobjektiv); null, když ho prohlížeč nenabízí
+  zoomInfo() {
+    const t = this.stream && this.stream.getVideoTracks()[0];
+    const c = t && t.getCapabilities ? t.getCapabilities() : null;
+    if (!c || !c.zoom || !(c.zoom.max > c.zoom.min)) return null;
+    const cur = t.getSettings ? t.getSettings().zoom : null;
+    return { min: c.zoom.min, max: c.zoom.max, step: c.zoom.step || 0.1, cur: cur ?? c.zoom.min };
+  }
+  async setZoom(z) {
+    const t = this.stream && this.stream.getVideoTracks()[0];
+    if (!t || !this.zoomInfo()) return false;
+    this.zWant = z;
+    if (this.zBusy) return true;
+    this.zBusy = true;
+    try {
+      while (this.zWant != null) { const v = this.zWant; this.zWant = null; await t.applyConstraints({ advanced: [{ zoom: v }] }); }
+      return true;
+    } catch { return false; } finally { this.zBusy = false; }
+  }
+
   useSource(el, preGrab) {
     this.stopVideo();
     this.source = el; this.preGrab = preGrab || null;
