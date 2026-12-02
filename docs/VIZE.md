@@ -20,6 +20,7 @@ Jen pro autora (Robert), ne do App Store.
 | Šipka u hráče (2. 12.) | Ve skorekartě ukazuje malá šipka hráče na řadě a při střídání **přeskočí** k dalšímu. |
 | Až 8 hráčů (2. 12.) | Hráčů může být až 8. Od 5 hráčů se terč zmenší a skorekarta zhustí, aby se vše vešlo na displej. |
 | Písmo PDC (2. 12.) | Robert chtěl písmo jako na turnajích PDC. Oficiální písmo nikde zveřejněné není (TV grafika používá vlastní písma vysílatelů). Styl = úzké tučné bezpatkové; nejblíž Barlow Semi Condensed (návrh 5). |
+| Písmo Sky (2. 12.) | Robert poslal screenshot grafiky Sky Sports z finále MS 2024. Písmo je Sky Text (vlastní písmo Sky, nedá se volně použít). Ve hře je nejpodobnější volné písmo **Hind** (Google Fonts), bez zúženého prokládání jako v TV. |
 | Terč (2. 12.) | Trochu **3D** a ať vypadá jako **skutečný sisalový terč** (struktura vláken, kovové dráty, stín). |
 | Písmo (2. 12.) | Původní písmo „nic moc“ → SF Pro / SF Rounded na iPhonu (záložní Inter), čísla zaoblená tabulková. Žádná emoji, vlastní čárové ikony. |
 
