@@ -93,6 +93,25 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 .chip svg { width: 16px; height: 16px; }
 .chip.sel { background: rgba(255, 255, 255, .28); }
 .chip.on { color: #b6f5c6; } .chip.off { color: var(--gold); }
+/* profily a cíle */
+.pdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: 0 0 0 2px rgba(0, 0, 0, .35); }
+.pdot.big { width: 18px; height: 18px; }
+.chip.cpick { padding: 8px; } .chip.cpick.sel { box-shadow: 0 0 0 2px #fff inset; }
+.newprof { display: flex; gap: 8px; margin: 10px 0; } .newprof input { flex: 1 1 auto; min-width: 0; width: auto; } .newprof .btn { flex: 0 0 auto; width: auto; padding-left: 16px; padding-right: 16px; }
+.pcard { margin: 12px 0; display: grid; gap: 10px; }
+.pcard .ph { display: flex; align-items: center; gap: 12px; } .pcard .ph small { color: var(--mut); }
+.pnm { font: 700 20px var(--round); }
+.goal { display: grid; gap: 5px; padding: 10px 12px; border-radius: 16px; background: rgba(255, 255, 255, .05); }
+.goal .gh { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.goal .gt { font-weight: 600; } .goal .gv { font: 700 15px var(--round); white-space: nowrap; color: var(--mut); }
+.goal .gv svg { width: 15px; height: 15px; vertical-align: -2px; }
+.goal small { color: var(--mut); font-size: 12px; }
+.goal .bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+.goal .bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #4fc3f7, #a0e4ff); }
+.goal.done .bar i { background: linear-gradient(90deg, #30d158, #a0f0b8); } .goal.done .gv { color: #b6f5c6; }
+.goalrow { display: flex; gap: 8px; align-items: center; margin: 8px 0; } .goalrow .goal { flex: 1; }
+.addgoal { display: grid; gap: 8px; } .addgoal select { border-radius: 12px; padding: 10px; color: inherit; font: inherit; -webkit-appearance: none; appearance: none; }
+.addgoal small { color: var(--mut); } .addgoal small b { color: var(--tx); }
 
 /* ---------- hra ---------- */
 .game { height: calc(100vh - var(--safe-t) - var(--safe-b)); height: calc(100dvh - var(--safe-t) - var(--safe-b)); display: flex; flex-direction: column; }
@@ -254,3 +273,6 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 .killer td.lives { color: #ff6b6b; letter-spacing: 2px; font-size: 15px; } .killer td.lives .lost { color: rgba(255, 255, 255, .18); }
 .sc small.try { display: block; margin-top: 3px; font-size: 11px; color: var(--mut); font-weight: 600; }
 .hero .ver { display: block; color: var(--mut); font-size: 12px; margin-top: 4px; opacity: .7; }
+.newprof input, .addgoal select { background: rgba(255, 255, 255, .08); border: 1px solid var(--edge); border-radius: 12px; padding: 11px 12px; color: var(--tx); font: inherit; outline: none; }
+.addgoal select option { color: #000; }
+.addgoal, .addgoal > *, .newprof input, .addgoal select { box-sizing: border-box; min-width: 0; max-width: 100%; } .addgoal select { width: 100%; }

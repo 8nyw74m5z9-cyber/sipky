@@ -3,12 +3,13 @@ import { CameraUnit, CAL_POINTS, defaultCalPoints, listCameras } from './camera.
 import { Fusion } from './detector.js';
 import { solveH, apply } from './homography.js';
 import { GAMES, newGame, addDart, nextTurn, gameName, turnTotal, hint, renderScore, announce } from './games.js';
-import { saveGame, knownPlayers, playerStats, removeRecord, loadHistory, deletePlayer } from './stats.js';
+import { saveGame, knownPlayers, playerStats, removeRecord, loadHistory, deletePlayer, renamePlayer } from './stats.js';
+import { loadProfiles, addProfile, updateProfile, deleteProfile, profileByName, GOAL_TYPES, COLORS, goalState, goalText, fmtValue, checkGoals } from './profiles.js';
 import { Link } from './net.js';
 import { SimWorld, SimCamera } from './sim.js';
 import { applyLens } from './lens.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 2';
+const VERSION = '3. 12. – 3';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -36,6 +37,8 @@ const I = {
   check: ic('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
   x: ic('<path d="M6 6l12 12M18 6L6 18"/>'),
   up: ic('<path d="M12 19V5M6 11l6-6 6 6"/>'),
+  user: ic('<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c1.2-4 4.2-6 7.5-6s6.3 2 7.5 6"/>'),
+  trash: ic('<path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/>'),
 };
 
 // ---------- úložiště ----------
@@ -53,6 +56,7 @@ let screen = 'home';
 let editSlot = null;
 let kp = { open: false, mult: 1 };
 let statsPlayer = null;
+let profEdit = null, profGType = 'avg';
 let showPreview = false;
 
 const app = document.getElementById('app');
@@ -230,7 +234,7 @@ function doNext(auto) {
 }
 function afterChange() {
   editSlot = null;
-  if (game.over && !game.saved) { saveGame(game); game.saved = true; }
+  if (game.over && !game.saved) { saveGame(game); game.saved = true; goalsAfterSave(game); }
   persist(); renderGame(); sendInfo();
 }
 function doUndo() {
@@ -261,7 +265,7 @@ function replaceDart(i, d) {
     if (!first && (g.turnDone || g.over)) break; // tah skončil dřív (přes / výhra)
     addDart(g, dd); first = false;
   }
-  if (g.over && !g.saved) { saveGame(g); g.saved = true; }
+  if (g.over && !g.saved) { saveGame(g); g.saved = true; goalsAfterSave(g); }
   game = g;
   say(game.turnDone ? announce(game, game.lastResult) : '');
   afterChange();
@@ -293,7 +297,7 @@ function go(s) {
 
 function render() {
   if (role === 'camera' && screen !== 'link' && screen !== 'calib') screen = 'calib';
-  ({ home: renderHome, setup: renderSetup, game: renderGame, calib: renderCalib, stats: renderStats, link: renderLink, settings: renderSettings })[screen]();
+  ({ home: renderHome, setup: renderSetup, game: renderGame, calib: renderCalib, stats: renderStats, link: renderLink, settings: renderSettings, profiles: renderProfiles })[screen]();
 }
 
 // ---------- domů ----------
@@ -306,6 +310,7 @@ function renderHome() {
       <button class="btn ${game && !game.over ? '' : 'primary'}" data-act="go" data-to="setup">${I.target}<span>Nová hra</span></button>
       <button class="btn" data-act="go" data-to="calib">${I.camera}<span class="grow">Kamera a kalibrace</span>${calOk ? `<span class="ok">${I.check}</span>` : '<span class="warn">nastavit</span>'}</button>
       <button class="btn" data-act="go" data-to="link">${I.phone}<span class="grow">Druhý telefon</span>${link && link.connected ? '<span class="ok">připojeno</span>' : ''}</button>
+      <button class="btn" data-act="go" data-to="profiles">${I.user}<span class="grow">Profily a cíle</span>${loadProfiles().length ? `<span class="ok">${loadProfiles().length}</span>` : ''}</button>
       <div class="row" style="margin:0"><button class="btn" data-act="go" data-to="stats">${I.chart}<span>Statistiky</span></button><button class="btn" data-act="go" data-to="settings">${I.gear}<span>Nastavení</span></button></div>
     </div>
   </div>`;
@@ -315,7 +320,7 @@ function renderHome() {
 function renderSetup() {
   const E = GAMES[setup.type];
   const opts = { ...E.defaults, ...(setup.optsByType?.[setup.type] || {}) };
-  const known = knownPlayers().filter(n => !setup.players.includes(n));
+  const known = [...new Set([...loadProfiles().map(p => p.name), ...knownPlayers()])].filter(n => !setup.players.includes(n));
   let h = `<div class="page"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Nová hra</h2></header>
   <h3>Hra</h3><div class="games">`;
   for (const [k, g] of Object.entries(GAMES)) h += `<button class="gcard ${k === setup.type ? 'sel' : ''}" data-act="settype" data-type="${k}">${esc(g.title)}</button>`;
@@ -335,7 +340,7 @@ function renderSetup() {
       <button class="ic" data-act="pdel" data-i="${i}" ${setup.players.length <= 1 ? 'disabled' : ''}>${I.x}</button></div>`;
   });
   h += `<button class="btn small" data-act="padd" ${setup.players.length >= 8 ? 'disabled' : ''}>${I.plus}<span>Přidat hráče${setup.players.length >= 8 ? ' (max 8)' : ''}</span></button>`;
-  if (known.length) h += `<div class="chips">${known.slice(0, 12).map(n => `<button class="chip" data-act="pknown" data-name="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div>`;
+  if (known.length) h += `<div class="chips">${known.slice(0, 14).map(n => { const pr = profileByName(n); return `<button class="chip" data-act="pknown" data-name="${esc(n)}">${pr ? `<i class="pdot" style="background:${pr.color}"></i>` : '+ '}${esc(n)}</button>`; }).join('')}</div>`;
   h += `</div><button class="btn primary big" data-act="start">Začít hru</button></div>`;
   app.innerHTML = h;
 }
@@ -729,6 +734,72 @@ function setupCalCanvas() {
   window.onresize = () => { if (document.body.contains(c)) fit(); };
 }
 
+// ---------- profily a cíle ----------
+function goalsAfterSave(g) {
+  const done = checkGoals(g.players.map(p => p.name), playerStats, loadHistory());
+  done.forEach((d, i) => setTimeout(() => {
+    toast(`🎯 ${d.name}: cíl splněn – ${goalText(d.goal)}`, 5000);
+    beep(1320, 0.15);
+    if (settings.voice) say(`${d.name} splnil cíl. ${goalText(d.goal).replace('≥', 'aspoň').replace('≤', 'nejvýš')}`);
+  }, 1800 + i * 5200));
+}
+
+function goalHTML(goal, st, name) {
+  const s = goalState(goal, st, loadHistory(), name) || { value: null, pct: 0, done: false };
+  const T = GOAL_TYPES[goal.type];
+  const when = goal.doneAt ? new Date(goal.doneAt).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric' }) : '';
+  return `<div class="goal ${s.done ? 'done' : ''}">
+    <div class="gh"><span class="gt">${esc(goalText(goal))}</span><span class="gv">${s.done ? `${I.check} ${when}` : `${fmtValue(goal, s.value)} / ${goal.target}${T.unit || ''}`}</span></div>
+    <div class="bar"><i style="width:${Math.round((s.done ? 1 : s.pct) * 100)}%"></i></div>
+    <small>${esc(T.hint)}</small></div>`;
+}
+
+function renderProfiles() {
+  if (profEdit) return renderProfileEdit();
+  const list = loadProfiles();
+  let h = `<div class="page profiles"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Profily a cíle</h2></header>
+    <div class="newprof"><input id="newpname" class="pname" placeholder="Jméno nového hráče" maxlength="24" autocomplete="off"><button class="btn primary" data-act="profnew">${I.plus}<span>Založit</span></button></div>`;
+  if (!list.length) h += `<p class="help">Založ si profil a nastav si cíl, čeho chceš dosáhnout – třeba <b>průměr 60</b>, <b>30 % na zavření</b> nebo <b>první 180</b>. Pokrok se počítá sám z odehraných her a splnění aplikace ohlásí.</p>`;
+  for (const p of list) {
+    const st = playerStats(p.name), avg = st.trend.length ? (st.trend.reduce((a, b) => a + b.v, 0) / st.trend.length).toFixed(1) : null;
+    h += `<div class="pcard panel">
+      <div class="ph"><i class="pdot big" style="background:${p.color}"></i><div class="grow"><div class="pnm">${esc(p.name)}</div><small>${st.games} ${st.games === 1 ? 'hra' : st.games >= 2 && st.games <= 4 ? 'hry' : 'her'}${avg ? ` · průměr ${avg}` : ''}${st.games ? ` · výher ${st.wins}` : ''}</small></div>
+      <button class="ic" data-act="profedit" data-id="${p.id}">${I.gear}</button></div>
+      ${p.goals.length ? p.goals.map(g => goalHTML(g, st, p.name)).join('') : `<button class="btn small" data-act="profedit" data-id="${p.id}">${I.target}<span>Nastavit cíl</span></button>`}
+    </div>`;
+  }
+  app.innerHTML = h + '</div>';
+}
+
+function renderProfileEdit() {
+  const p = loadProfiles().find(q => q.id === profEdit);
+  if (!p) { profEdit = null; return renderProfiles(); }
+  const T = GOAL_TYPES[profGType] || GOAL_TYPES.avg, st = playerStats(p.name);
+  let h = `<div class="page profiles"><header class="topbar"><button class="ic" data-act="profback">${I.back}</button><h2>${esc(p.name)}</h2></header>
+    <h3>Jméno</h3><div class="newprof"><input id="profname" class="pname" value="${esc(p.name)}" maxlength="24" autocomplete="off"><button class="btn" data-act="profrename">Uložit</button></div>
+    <h3>Barva</h3><div class="chips">${COLORS.map(c => `<button class="chip cpick ${c === p.color ? 'sel' : ''}" data-act="profcolor" data-c="${c}"><i class="pdot big" style="background:${c}"></i></button>`).join('')}</div>
+    <h3>Cíle</h3>`;
+  if (!p.goals.length) h += `<p class="help">Zatím žádný cíl.</p>`;
+  p.goals.forEach((g, i) => { h += `<div class="goalrow">${goalHTML(g, st, p.name)}<button class="ic" data-act="profgdel" data-i="${i}">${I.trash}</button></div>`; });
+  const cur = T.value(st, loadHistory(), p.name, { created: Date.now() });
+  h += `<h3>Přidat cíl</h3><div class="panel addgoal">
+    <select id="gtype">${Object.entries(GOAL_TYPES).map(([k, t]) => `<option value="${k}" ${k === profGType ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select>
+    <small>${esc(T.hint)}${cur != null && !['n180', 'n100'].includes(profGType) ? ` · teď: <b>${T.fmt(cur)}${T.unit || ''}</b>` : ''}</small>
+    <div class="chips">${T.presets.map(v => `<button class="chip" data-act="profgadd" data-v="${v}">${v}${T.unit || ''}</button>`).join('')}</div>
+    <div class="newprof"><input id="gcustom" class="pname" type="number" inputmode="decimal" step="any" placeholder="Vlastní hodnota"><button class="btn" data-act="profgaddc">${I.plus}<span>Přidat</span></button></div>
+  </div>
+  <button class="btn danger" data-act="profdel">${I.trash}<span>Smazat profil (statistiky zůstanou)</span></button></div>`;
+  app.innerHTML = h;
+  document.getElementById('gtype').onchange = e => { profGType = e.target.value; renderProfileEdit(); };
+}
+
+function addGoal(v) {
+  v = parseFloat(String(v).replace(',', '.'));
+  if (!isFinite(v) || v <= 0) return toast('Zadej kladné číslo');
+  updateProfile(profEdit, p => p.goals.push({ type: profGType, target: v, created: Date.now() }));
+  toast('Cíl přidán'); renderProfileEdit();
+}
+
 // ---------- statistiky ----------
 function renderStats() {
   const names = knownPlayers();
@@ -805,6 +876,30 @@ function renderSettings() {
 // ---------- akce ----------
 const actions = {
   go: el => go(el.dataset.to),
+  profnew: () => {
+    const r = addProfile(document.getElementById('newpname').value);
+    if (r.err) return toast(r.err);
+    profEdit = r.profile.id; renderProfiles();
+  },
+  profedit: el => { profEdit = el.dataset.id; renderProfiles(); },
+  profback: () => { profEdit = null; renderProfiles(); },
+  profrename: () => {
+    const p = loadProfiles().find(q => q.id === profEdit), n = document.getElementById('profname').value.trim().slice(0, 24);
+    if (!p || !n || n === p.name) return;
+    if (loadProfiles().some(q => q.id !== p.id && q.name.toLowerCase() === n.toLowerCase())) return toast('Profil s tímhle jménem už je');
+    renamePlayer(p.name, n);
+    setup.players = setup.players.map(x => x === p.name ? n : x); LS.set('sipky.setup', setup);
+    updateProfile(p.id, q => { q.name = n; });
+    toast('Přejmenováno i ve statistikách'); renderProfileEdit();
+  },
+  profcolor: el => { updateProfile(profEdit, p => { p.color = el.dataset.c; }); renderProfileEdit(); },
+  profgadd: el => addGoal(el.dataset.v),
+  profgaddc: () => addGoal(document.getElementById('gcustom').value),
+  profgdel: el => { updateProfile(profEdit, p => p.goals.splice(+el.dataset.i, 1)); renderProfileEdit(); },
+  profdel: () => {
+    const p = loadProfiles().find(q => q.id === profEdit);
+    if (p && confirm(`Smazat profil ${p.name}? Odehrané hry ve statistikách zůstanou.`)) { deleteProfile(p.id); profEdit = null; renderProfiles(); }
+  },
   resume: () => { undo = []; go('game'); },
   settype: el => { setup.type = el.dataset.type; LS.set('sipky.setup', setup); renderSetup(); },
   setopt: el => { setup.optsByType = setup.optsByType || {}; const o = setup.optsByType[setup.type] = setup.optsByType[setup.type] || {}; o[el.dataset.key] = JSON.parse(el.dataset.val); LS.set('sipky.setup', setup); renderSetup(); },

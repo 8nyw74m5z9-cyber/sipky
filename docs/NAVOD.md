@@ -26,3 +26,8 @@ Postavit z **opačné strany** terče (velký úhel = přesnost). Potřeba inter
 - V kalibraci jde přepnout Zdroj → Simulace a hrát bez telefonu (tlačítka Hod / Vytáhnout).
 - Výsledky simulace (2. 12. 2026): 1 kamera 88–95 % hodů správně (medián chyby 2–3 mm), 2 kamery 98 % (medián 1 mm).
   Reálný terč bude horší (stíny, světlo, automatická expozice) – ladit na skutečných záběrech.
+
+## Profily a cíle
+Domů → **Profily a cíle** → napsat jméno → **Založit**. V profilu (ozubené kolečko) jde změnit barvu, přejmenovat
+a přidat cíl: vybrat druh (průměr, zavírání, doubly, 180 …) a hodnotu. Pokrok se počítá sám z odehraných her,
+splnění aplikace ohlásí po hře. Jméno profilu = jméno hráče ve hře.

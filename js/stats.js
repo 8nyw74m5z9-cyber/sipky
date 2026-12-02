@@ -78,6 +78,18 @@ export function knownPlayers() {
   return [...set.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]);
 }
 
+// přejmenování hráče v celé historii (při přejmenování profilu)
+export function renamePlayer(from, to) {
+  const h = loadHistory();
+  for (const r of h) {
+    if (!r.players.includes(from)) continue;
+    r.players = r.players.map(n => n === from ? to : n);
+    if (r.winner === from) r.winner = to;
+    if (r.sum && r.sum[from]) { r.sum[to] = r.sum[from]; delete r.sum[from]; }
+  }
+  saveHistory(h);
+}
+
 export function deletePlayer(name) {
   const h = loadHistory().filter(r => !(r.players.length === 1 && r.players[0] === name));
   for (const r of h) if (r.sum[name]) { delete r.sum[name]; }
