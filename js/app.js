@@ -633,7 +633,8 @@ function setupCalCanvas() {
   const fit = () => {
     const box = c.parentElement, tb = document.querySelector('.calib .topbar');
     if (tb) box.style.top = tb.getBoundingClientRect().height + 'px';
-    const k = Math.min(box.clientWidth / W, box.clientHeight / H), w = W * k, h = H * k;
+    // obraz vyplní celé okno; co přečnívá, se ořízne (výřez se drží kolem bullu)
+    const w = box.clientWidth, h = box.clientHeight;
     c.width = Math.round(w * devicePixelRatio); c.height = Math.round(h * devicePixelRatio);
     c.style.width = w + 'px'; c.style.height = h + 'px';
   };
@@ -641,7 +642,9 @@ function setupCalCanvas() {
   // výřez náhledu (zoom kolem bullu); při tažení bodu zůstává stát
   let vx = 0, vy = 0, vw = W, vh = H;
   const view = () => {
-    vw = W / calView; vh = H / calView;
+    const a = c.width / c.height;
+    const vw0 = W / H > a ? H * a : W, vh0 = W / H > a ? H : W / a;
+    vw = vw0 / calView; vh = vh0 / calView;
     const [bx, by] = cal.pts[4] || [0.5, 0.5];
     vx = Math.min(W - vw, Math.max(0, bx * W - vw / 2)); vy = Math.min(H - vh, Math.max(0, by * H - vh / 2));
   };
