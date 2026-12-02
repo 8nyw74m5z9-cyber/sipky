@@ -11,7 +11,7 @@ import { Link } from './net.js';
 import { SimWorld, SimCamera } from './sim.js';
 import { applyLens } from './lens.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 7';
+const VERSION = '3. 12. – 8';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -978,14 +978,14 @@ function setupFriends() {
   return friends;
 }
 function pushLastGame() {
-  if (!friends || !friends.conns.size) return;
+  if (!friends || !friends.onlineCount) return;
   const h = loadHistory(), r = h[h.length - 1];
   if (r) friends.send({ t: 'recs', records: recordsMissing(new Set(h.slice(0, -1).map(recordKey))) });
 }
 function friendsBadge() {
   const n = loadFriends().length;
   if (!n) return '';
-  const on = friends ? friends.conns.size : 0;
+  const on = friends ? friends.onlineCount : 0;
   return on ? `<span class="ok">${on} online</span>` : `<span class="dim">${n}</span>`;
 }
 function renderFriends() {
@@ -996,7 +996,7 @@ function renderFriends() {
   <div class="opt"><span>Moje jméno pro kamarády</span><input id="myname" class="myname" maxlength="24" value="${esc(myName())}"></div>`;
   if (list.length) {
     h += `<h3>Spárovaní (${list.length})</h3><div class="flist">${list.map(f => `<div class="fr"><i class="fdot ${F.isOn(f.id) ? 'on' : ''}"></i>
-      <span class="fn"><b>${esc(f.name)}</b><small>${F.isOn(f.id) ? 'online – hry se vyměňují' : 'naposledy: ' + when(f.last)}</small></span>
+      <span class="fn"><b>${esc(f.name)}</b><small>${!f.sec ? 'spáruj znovu (starší spárování)' : F.isOn(f.id) ? 'online – hry se vyměňují' : 'naposledy: ' + when(f.last)}</small></span>
       <button class="ic" data-act="frdel" data-id="${f.id}" aria-label="Odebrat">${I.trash}</button></div>`).join('')}</div>
       <button class="btn small" data-act="frsync">Zkusit spojit teď</button>`;
     if (F.err) h += `<p class="help small">${esc(F.err)}</p>`;

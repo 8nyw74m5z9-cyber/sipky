@@ -20,6 +20,13 @@ function upsert(id, patch) {
   saveFriends(f);
 }
 const cleanName = n => String(n || '').trim().slice(0, 24) || 'Kamarád';
+const HEX64 = /^[0-9a-f]{64}$/;
+// důkaz znalosti společného tajemství (HMAC-SHA256); tajemství samo po síti nikdy nejde
+async function proof(sec, msg) {
+  const k = await crypto.subtle.importKey('raw', new Uint8Array(sec.match(/../g).map(h => parseInt(h, 16))), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(msg))), b => b.toString(16).padStart(2, '0')).join('');
+}
+const secOf = id => (loadFriends().find(f => f.id === id) || {}).sec;
 
 export class Friends {
   // myName(), getKeys(), getRecords(keysTheyHave), onRecords(records, name) -> počet nových, onDelete(keys), onChange(), onPaired(name)
@@ -38,7 +45,7 @@ export class Friends {
     p.on('open', () => { this.online = true; this.err = ''; this.onChange(); this.dial(); });
     p.on('connection', c => {
       const id = c.peer.slice(PRE.length);
-      if (!c.peer.startsWith(PRE) || !loadFriends().some(f => f.id === id)) { c.close(); return; }
+      if (!c.peer.startsWith(PRE) || !secOf(id)) { c.close(); return; }
       this.attach(id, c, false);
     });
     p.on('disconnected', () => { this.online = false; this.onChange(); setTimeout(() => { try { if (!p.destroyed) p.reconnect(); } catch { } }, 3000); });
@@ -51,7 +58,7 @@ export class Friends {
   }
   dial() {
     if (!this.peer || !this.peer.open) return;
-    for (const f of loadFriends()) if (!this.conns.has(f.id)) this.attach(f.id, this.peer.connect(PRE + f.id, { reliable: true }), true);
+    for (const f of loadFriends()) if (f.sec && !this.conns.has(f.id)) this.attach(f.id, this.peer.connect(PRE + f.id, { reliable: true }), true);
   }
   attach(id, c, out) {
     c.on('open', () => {
@@ -62,8 +69,10 @@ export class Friends {
         try { ex.close(); } catch { }
       }
       this.conns.set(id, c);
-      c.send({ t: 'hello', name: this.myName(), keys: this.getKeys() });
-      this.onChange();
+      // nejdřív se oba prokážou společným tajemstvím ze spárování, teprve pak se vyměňují data
+      c.authed = false; c.nonce = hex(16);
+      c.send({ t: 'auth', n: c.nonce });
+      setTimeout(() => { if (!c.authed) try { c.close(); } catch { } }, 15000);
     });
     c.on('data', m => this.data(id, c, m));
     const drop = () => { if (this.conns.get(id) === c) { this.conns.delete(id); this.onChange(); } };
@@ -71,6 +80,23 @@ export class Friends {
   }
   data(id, c, m) {
     if (!m || typeof m !== 'object') return;
+    const sec = secOf(id);
+    if (!sec) { try { c.close(); } catch { } return; }
+    if (m.t === 'auth' && /^[0-9a-f]{32}$/.test(m.n || '')) {
+      proof(sec, `${m.n}|${myId()}`).then(h => c.send({ t: 'proof', h }));
+      return;
+    }
+    if (m.t === 'proof') {
+      proof(sec, `${c.nonce}|${id}`).then(h => {
+        if (h !== m.h) { this.err = 'Neověřené spojení odmítnuto'; try { c.close(); } catch { } this.onChange(); return; }
+        if (c.authed) return;
+        c.authed = true;
+        c.send({ t: 'hello', name: this.myName(), keys: this.getKeys() });
+        this.onChange();
+      });
+      return;
+    }
+    if (!c.authed) return;
     if (m.t === 'hello') {
       upsert(id, { name: cleanName(m.name) });
       const recs = this.getRecords(new Set(Array.isArray(m.keys) ? m.keys : []));
@@ -83,8 +109,9 @@ export class Friends {
       this.onChange();
     } else if (m.t === 'del' && Array.isArray(m.keys)) this.onDelete(m.keys.map(String));
   }
-  send(msg) { for (const c of this.conns.values()) try { c.send(msg); } catch { } }
-  isOn(id) { return this.conns.has(id); }
+  send(msg) { for (const c of this.conns.values()) if (c.authed) try { c.send(msg); } catch { } }
+  isOn(id) { const c = this.conns.get(id); return !!(c && c.authed); }
+  get onlineCount() { return [...this.conns.values()].filter(c => c.authed).length; }
   remove(id) {
     saveFriends(loadFriends().filter(f => f.id !== id));
     const c = this.conns.get(id); if (c) try { c.close(); } catch { }
@@ -100,8 +127,9 @@ export class Friends {
     this.pairCode = code;
     p.on('connection', c => c.on('data', m => {
       if (!m || m.t !== 'pair' || !/^[0-9a-f]{32}$/.test(m.id || '') || m.id === myId()) return;
-      c.send({ t: 'pair', id: myId(), name: this.myName() });
-      this.paired(m.id, m.name);
+      const sec = hex(32); // společné tajemství, jde jen šifrovaným spojením mezi telefony
+      c.send({ t: 'pair', id: myId(), name: this.myName(), sec });
+      this.paired(m.id, m.name, sec);
       setTimeout(() => this.stopPair(), 2000);
     }));
     p.on('error', e => { this.err = e.type === 'unavailable-id' ? 'Kód je obsazený, zkus znovu' : String(e.message || e.type); this.onChange(); });
@@ -119,17 +147,19 @@ export class Friends {
         const c = p.connect(PAIR + code, { reliable: true });
         c.on('open', () => c.send({ t: 'pair', id: myId(), name: this.myName() }));
         c.on('data', m => {
-          if (!m || m.t !== 'pair' || !/^[0-9a-f]{32}$/.test(m.id || '')) return;
+          if (!m || m.t !== 'pair' || !/^[0-9a-f]{32}$/.test(m.id || '') || !HEX64.test(m.sec || '')) return;
           clearTimeout(to);
-          this.paired(m.id, m.name);
+          this.paired(m.id, m.name, m.sec);
           setTimeout(() => this.stopPair(), 1000);
           res(cleanName(m.name));
         });
       });
     });
   }
-  paired(id, name) {
-    upsert(id, { name: cleanName(name) });
+  paired(id, name, sec) {
+    const old = this.conns.get(id); if (old) try { old.close(); } catch { }
+    this.conns.delete(id);
+    upsert(id, { name: cleanName(name), sec });
     this.onPaired(cleanName(name));
     this.start().catch(() => { });
     setTimeout(() => this.dial(), 1500);
