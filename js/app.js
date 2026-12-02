@@ -7,6 +7,7 @@ import { saveGame, knownPlayers, playerStats, removeRecord, loadHistory, deleteP
 import { Link } from './net.js';
 import { SimWorld, SimCamera } from './sim.js';
 import { applyLens } from './lens.js';
+import { flagSVG, FLAG_ORDER, FLAGS } from './flags.js';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -265,8 +266,10 @@ function input(d) {
   else registerDart(d, false);
 }
 
+const flagOf = name => (LS.get('sipky.flags', {}) || {})[name] || 'cz';
 function startGame(type, players, opts) {
   game = newGame(type, players, opts);
+  game.players.forEach(p => { p.flag = flagOf(p.name); });
   undo = []; editSlot = null;
   persist();
   go('game');
@@ -324,6 +327,7 @@ function renderSetup() {
   h += `<h3>Hráči (pořadí hodu)</h3><div class="players">`;
   setup.players.forEach((n, i) => {
     h += `<div class="prow"><span class="pn">${i + 1}.</span><input value="${esc(n)}" data-pi="${i}" class="pname">
+      <button class="ic flagbtn" data-act="pflag" data-i="${i}" title="${FLAGS[flagOf(n)].n}">${flagSVG(flagOf(n))}</button>
       <button class="ic" data-act="pup" data-i="${i}" ${i === 0 ? 'disabled' : ''}>${I.up}</button>
       <button class="ic" data-act="pdel" data-i="${i}" ${setup.players.length <= 1 ? 'disabled' : ''}>${I.x}</button></div>`;
   });
@@ -371,12 +375,13 @@ function placeTurnPointer() {
   const row = sc.querySelector('tr.cur'), col = sc.querySelector('th.cur');
   const b = sc.getBoundingClientRect();
   let to, down = false;
-  if (row) { const r = row.getBoundingClientRect(); to = { x: r.left - b.left + 5, y: r.top - b.top + r.height / 2 - 6 }; }
+  if (row) { const r = row.getBoundingClientRect(); to = { x: r.right - b.left + 2, y: r.top - b.top, h: r.height }; }
   else if (col) { const r = col.getBoundingClientRect(); to = { x: r.left - b.left + r.width / 2 - 13, y: r.top - b.top + 2 }; down = true; }
   else { ptrPos = null; return; }
   const el = document.createElement('div');
-  el.className = 'turnptr' + (down ? ' down' : '');
-  el.innerHTML = DART_PTR;
+  el.className = 'turnptr' + (down ? ' down' : ' tab');
+  el.innerHTML = down ? DART_PTR : '<i></i>';
+  if (to.h) el.style.height = to.h + 'px';
   const from = ptrPos && ptrPos.down === down ? ptrPos : to;
   el.style.transform = `translate(${from.x}px, ${from.y}px)`;
   sc.appendChild(el);
@@ -704,6 +709,7 @@ const actions = {
   settype: el => { setup.type = el.dataset.type; LS.set('sipky.setup', setup); renderSetup(); },
   setopt: el => { setup.optsByType = setup.optsByType || {}; const o = setup.optsByType[setup.type] = setup.optsByType[setup.type] || {}; o[el.dataset.key] = JSON.parse(el.dataset.val); LS.set('sipky.setup', setup); renderSetup(); },
   padd: () => { if (setup.players.length >= 8) return toast('Nejvíc 8 hráčů'); setup.players.push('Hráč ' + (setup.players.length + 1)); LS.set('sipky.setup', setup); renderSetup(); },
+  pflag: el => { const n = setup.players[+el.dataset.i].trim(); const m = LS.get('sipky.flags', {}) || {}; m[n] = FLAG_ORDER[(FLAG_ORDER.indexOf(flagOf(n)) + 1) % FLAG_ORDER.length]; LS.set('sipky.flags', m); toast(FLAGS[m[n]].n, 900); renderSetup(); },
   pdel: el => { setup.players.splice(+el.dataset.i, 1); LS.set('sipky.setup', setup); renderSetup(); },
   pup: el => { const i = +el.dataset.i; [setup.players[i - 1], setup.players[i]] = [setup.players[i], setup.players[i - 1]]; LS.set('sipky.setup', setup); renderSetup(); },
   pknown: el => { const n = el.dataset.name; if (setup.players.length >= 8) return toast('Nejvíc 8 hráčů'); if (setup.players.length === 1 && /^Hráč \d+$/.test(setup.players[0])) setup.players = [n]; else setup.players.push(n); LS.set('sipky.setup', setup); renderSetup(); },
@@ -842,6 +848,7 @@ function runDemo(kind) {
     const cr = kind === 'cricket8';
     game = newGame(cr ? 'cricket' : 'x01', names, cr ? {} : { start: 501 });
     for (let k = 0; k < 3 * 8 * 2 + 9; k++) { const n = [20, 19, 18, 17, 1, 5][k % 6], m = 1 + (k % 3); const [x, y] = regionCenter(n, m); addDart(game, { seg: n, mult: m, x, y, src: 'cam' }); if (game.turnDone) nextTurn(game); }
+    ['cz', 'sk', 'eng', 'nl', 'cz', 'de', 'pl', 'at'].forEach((f, i) => { game.players[i].flag = f; });
     screen = 'game'; renderGame(); return;
   }
   if (kind === 'cricket') {
