@@ -199,7 +199,7 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 .calmsg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--mut); padding: 20px; text-align: center; min-height: 200px; }
 .calstatus { margin: 10px 4px; font-size: 14px; color: var(--mut); min-height: 20px; } .calstatus b { color: var(--cyan); font: 800 20px var(--round); }
 .camrole { border-radius: 18px; padding: 12px 14px; margin-bottom: 10px; } .rinfo { font: 800 20px var(--round); color: var(--gold); }
-.code { font: 800 64px var(--round); letter-spacing: .18em; text-align: center; color: var(--gold); text-shadow: 0 4px 20px rgba(0, 0, 0, .5); }
+.code { font: 800 46px var(--round); letter-spacing: .08em; white-space: nowrap; text-align: center; color: var(--gold); text-shadow: 0 4px 20px rgba(0, 0, 0, .5); }
 
 /* statistiky */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(106px, 1fr)); gap: 10px; }

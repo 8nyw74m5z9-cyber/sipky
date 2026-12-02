@@ -9,7 +9,7 @@ import { Link } from './net.js';
 import { SimWorld, SimCamera } from './sim.js';
 import { applyLens } from './lens.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 4';
+const VERSION = '3. 12. – 5';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -932,11 +932,11 @@ function renderLink() {
   <p class="help">Druhý telefon postav z <b>druhé strany terče</b>, čím větší úhel mezi telefony, tím přesnější. Oba telefony musí mít internet (stačí stejná Wi-Fi). Na druhém telefonu otevři tuto aplikaci a zvol „Tento telefon je kamera“.</p>`;
   h += `<h3>Tento telefon počítá skóre</h3>`;
   if (isHost) {
-    h += `<div class="code">${esc(link.code)}</div><p class="center">${esc(linkStatus)}</p>`;
+    h += `<div class="code">${esc(link.code.replace(/(\d{4})(?=\d)/, '$1 '))}</div><p class="center">${esc(linkStatus)}</p>`;
     for (const [id, r] of Object.entries(remotes)) h += `<p class="center">Kamera ${id.slice(1)}: ${r.ready ? 'zkalibrovaná, posílá zásahy ✓' : 'připojená, čeká na kalibraci'}</p>`;
     h += `<button class="btn" data-act="linkclose">Zrušit propojení</button>`;
   } else h += `<button class="btn primary" data-act="linkhost">Vytvořit kód pro propojení</button>`;
-  h += `<h3>Tento telefon je jen kamera</h3><div class="row"><input id="codein" inputmode="numeric" maxlength="4" placeholder="kód" class="codein"><button class="btn" data-act="linkjoin">Připojit</button></div>
+  h += `<h3>Tento telefon je jen kamera</h3><div class="row"><input id="codein" inputmode="numeric" maxlength="10" placeholder="8místný kód" class="codein"><button class="btn" data-act="linkjoin">Připojit</button></div>
   ${role === 'camera' ? `<p>${esc(linkStatus)}</p>` : ''}</div>`;
   app.innerHTML = h;
 }
@@ -1055,14 +1055,14 @@ const actions = {
   wipe: () => { if (confirm('Opravdu smazat všechny hry, statistiky i kalibraci?')) { localStorage.clear(); location.reload(); } },
   linkhost: async () => {
     role = 'main';
-    const code = String(Math.floor(1000 + Math.random() * 9000));
+    const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b % 10).join(''); // 8 číslic = 100 milionů možností, nedá se uhodnout
     linkStatus = 'Připojuji…'; renderLink();
     try { await setupLink().host(code); } catch (e) { linkStatus = e.message; }
     renderLink();
   },
   linkjoin: async () => {
-    const code = (document.getElementById('codein').value || '').trim();
-    if (!/^\d{4}$/.test(code)) { toast('Zadej 4místný kód z hlavního telefonu'); return; }
+    const code = (document.getElementById('codein').value || '').replace(/\D/g, '');
+    if (!/^\d{8}$/.test(code)) { toast('Zadej 8místný kód z hlavního telefonu'); return; }
     role = 'camera'; linkStatus = 'Připojuji…';
     try { await setupLink().join(code); } catch (e) { linkStatus = e.message; }
     keepAwake(true);
