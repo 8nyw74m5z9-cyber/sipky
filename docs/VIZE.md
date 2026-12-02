@@ -21,7 +21,7 @@ Jen pro autora (Robert), ne do App Store.
 | Až 8 hráčů (2. 12.) | Hráčů může být až 8. Od 5 hráčů se terč zmenší a skorekarta zhustí, aby se vše vešlo na displej. |
 | Písmo PDC (2. 12.) | Robert chtěl písmo jako na turnajích PDC. Oficiální písmo nikde zveřejněné není (TV grafika používá vlastní písma vysílatelů). Styl = úzké tučné bezpatkové; nejblíž Barlow Semi Condensed (návrh 5). |
 | Písmo Sky (2. 12.) | Robert poslal screenshot grafiky Sky Sports z finále MS 2024. Písmo je Sky Text (vlastní písmo Sky, nedá se volně použít). Ve hře je nejpodobnější volné písmo **Hind** (Google Fonts), bez zúženého prokládání jako v TV. |
-| Skorekarta jako v TV (2. 12.) | Podle grafiky Sky z finále MS 2024: hráči **pod sebou** (i v kriketu), jméno na bílém poli s **vlajkou** (výchozí česká, v nastavení hry se vlajka mění klepnutím), tmavé buňky, zbývající body zeleně, vlevo zelená cesta zavření, vpravo **zelený jazýček** u hráče na řadě, který při střídání přeskočí. Vlajka se pamatuje podle jména. |
+| Skorekarta jako v TV – zamítnuto (2. 12.) | Zkoušel jsem skorekartu ve stylu Sky (bílá jména, vlajky, jazýček vpravo). Robertovi se nelíbila („vložená tabulka není hezká“), vráceno na předchozí skleněnou skorekartu. Písmo Hind zůstává. |
 | Terč (2. 12.) | Trochu **3D** a ať vypadá jako **skutečný sisalový terč** (struktura vláken, kovové dráty, stín). |
 | Písmo (2. 12.) | Původní písmo „nic moc“ → SF Pro / SF Rounded na iPhonu (záložní Inter), čísla zaoblená tabulková. Žádná emoji, vlastní čárové ikony. |
 

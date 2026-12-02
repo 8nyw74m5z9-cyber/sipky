@@ -1,10 +1,7 @@
 import { dartValue, dartLabel } from './board.js';
 import { checkout, oneDartTarget } from './checkout.js';
-import { flagSVG } from './flags.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-// buňka se jménem a vlajkou (styl TV grafiky)
-const nameCell = (p, extra = '') => `<td class="nm"><div class="nmw"><span class="pnm">${esc(p.name)}${extra}</span>${flagSVG(p.flag)}</div></td>`;
 const avg3 = (pts, darts) => darts ? (pts / darts * 3).toFixed(1) : '–';
 
 // ---------------- X01 ----------------
@@ -67,17 +64,18 @@ const x01 = {
     return c ? `Zavření: ${c}` : '';
   },
   render(g) {
-    const legs = g.opts.legs > 1;
-    let h = `<table class="sc x01"><thead><tr><th class="co"></th><th class="nmh">${esc(GAMES.x01.name(g))}</th>${legs ? '<th>Legy</th>' : ''}<th>Ø</th><th>Posl.</th><th class="bigh"></th></tr></thead><tbody>`;
+    let h = '<table class="sc x01"><thead><tr><th>Hráč</th>';
+    if (g.opts.legs > 1) h += '<th>Legy</th>';
+    h += '<th>Zbývá</th><th>Průměr</th><th>Posl.</th><th>Šipek</th></tr></thead><tbody>';
     g.players.forEach((p, i) => {
       const ts = g.turns.filter(t => t.p === i);
       const pts = ts.reduce((s, t) => s + t.total, 0), dts = ts.reduce((s, t) => s + t.darts, 0);
       const legTurns = ts.filter(t => t.leg === g.leg);
       const last = legTurns.length ? legTurns[legTurns.length - 1] : null;
-      const co = p.opened && p.score <= 170 ? (checkout(p.score, 3, g.opts.outMode) || '') : '';
-      h += `<tr class="${i === g.cur ? 'cur' : ''}"><td class="co">${co.split(' ').join('<br>')}</td>${nameCell(p, !p.opened ? ' <small>(DI)</small>' : '')}`;
-      if (legs) h += `<td>${p.legs}</td>`;
-      h += `<td>${avg3(pts, dts)}</td><td>${last ? (last.bust ? 'přes' : last.total) : '–'}</td><td class="big">${p.score}</td></tr>`;
+      const legDarts = g.log.filter(e => e.p === i && e.leg === g.leg).length;
+      h += `<tr class="${i === g.cur ? 'cur' : ''}"><td class="nm">${esc(p.name)}${!p.opened ? ' <small>(DI)</small>' : ''}</td>`;
+      if (g.opts.legs > 1) h += `<td>${p.legs}</td>`;
+      h += `<td class="big">${p.score}</td><td>${avg3(pts, dts)}</td><td>${last ? (last.bust ? 'přes' : last.total) : '–'}</td><td>${legDarts}</td></tr>`;
     });
     return h + '</tbody></table>';
   },
@@ -131,19 +129,23 @@ const cricket = {
   hint() { return ''; },
   render(g) {
     const sym = m => m >= 3 ? '<span class="m3">Ⓧ</span>' : m === 2 ? '✕' : m === 1 ? '╱' : '';
-    const withPts = g.opts.mode !== 'nopoints';
-    const dead = n => g.players.every(p => p.marks[n] >= 3);
-    let h = '<table class="sc cricket"><thead><tr><th class="nmh">Hráč</th>';
-    for (const n of CR) h += `<th class="${dead(n) ? 'dead' : ''}">${n === 25 ? 'B' : n}</th>`;
-    h += `<th class="bigh">${withPts ? 'Body' : 'MPR'}</th></tr></thead><tbody>`;
-    g.players.forEach((p, i) => {
-      const ts = g.turns.filter(t => t.p === i), m = ts.reduce((s, t) => s + t.marks, 0);
-      const mpr = ts.length ? (m / ts.length).toFixed(2) : '–';
-      h += `<tr class="${i === g.cur ? 'cur' : ''}">${nameCell(p)}`;
-      for (const n of CR) h += `<td class="mk ${dead(n) ? 'dead' : ''}">${sym(p.marks[n])}</td>`;
-      h += withPts ? `<td class="big">${p.points}<small>MPR ${mpr}</small></td></tr>` : `<td class="big">${mpr}</td></tr>`;
-    });
-    return h + `</tbody></table><div class="round">Kolo ${g.round} / ${g.opts.rounds}</div>`;
+    let h = '<table class="sc cricket"><thead><tr><th></th>';
+    g.players.forEach((p, i) => h += `<th class="${i === g.cur ? 'cur' : ''}">${esc(p.name)}</th>`);
+    h += '</tr></thead><tbody>';
+    for (const n of CR) {
+      const dead = g.players.every(p => p.marks[n] >= 3);
+      h += `<tr class="${dead ? 'dead' : ''}"><td class="num">${n === 25 ? 'B' : n}</td>`;
+      g.players.forEach((p, i) => h += `<td class="${i === g.cur ? 'cur' : ''}">${sym(p.marks[n])}</td>`);
+      h += '</tr>';
+    }
+    if (g.opts.mode !== 'nopoints') {
+      h += '<tr class="pts"><td>Body</td>';
+      g.players.forEach((p, i) => h += `<td class="${i === g.cur ? 'cur' : ''}">${p.points}</td>`);
+      h += '</tr>';
+    }
+    h += '<tr class="mpr"><td>MPR</td>';
+    g.players.forEach((p, i) => { const ts = g.turns.filter(t => t.p === i); const m = ts.reduce((s, t) => s + t.marks, 0); h += `<td>${ts.length ? (m / ts.length).toFixed(2) : '–'}</td>`; });
+    return h + `</tr></tbody></table><div class="round">Kolo ${g.round} / ${g.opts.rounds}</div>`;
   },
 };
 
@@ -185,7 +187,7 @@ const atcBase = {
     let h = '<table class="sc atc"><thead><tr><th>Hráč</th><th>Cíl</th><th>Postup</th><th>Šipek</th><th>Úsp.</th></tr></thead><tbody>';
     g.players.forEach((p, i) => {
       const pct = Math.round(p.pos / seq.length * 100);
-      h += `<tr class="${i === g.cur ? 'cur' : ''}">${nameCell(p)}<td class="big">${p.pos < seq.length ? atcLabel(seq[p.pos], g.opts.mode) : '✓'}</td>
+      h += `<tr class="${i === g.cur ? 'cur' : ''}"><td class="nm">${esc(p.name)}</td><td class="big">${p.pos < seq.length ? atcLabel(seq[p.pos], g.opts.mode) : '✓'}</td>
       <td><div class="bar"><i style="width:${pct}%"></i></div></td><td>${p.darts}</td><td>${p.darts ? Math.round(p.hits / p.darts * 100) + '%' : '–'}</td></tr>`;
     });
     return h + '</tbody></table>';
@@ -247,7 +249,7 @@ const bobs27 = {
     g.players.forEach((p, i) => {
       const n = B27[p.idx];
       const hits = g.log.filter(e => e.p === i && e.hit).length, att = g.log.filter(e => e.p === i).length;
-      h += `<tr class="${i === g.cur ? 'cur' : ''} ${p.out ? 'out' : ''}">${nameCell(p)}<td class="big">${p.score}</td><td>${p.out ? 'konec' : n ? (n === 25 ? 'Bull' : 'D' + n) : '✓'}</td><td>${hits}/${att}</td></tr>`;
+      h += `<tr class="${i === g.cur ? 'cur' : ''} ${p.out ? 'out' : ''}"><td class="nm">${esc(p.name)}</td><td class="big">${p.score}</td><td>${p.out ? 'konec' : n ? (n === 25 ? 'Bull' : 'D' + n) : '✓'}</td><td>${hits}/${att}</td></tr>`;
     });
     return h + '</tbody></table>';
   },
@@ -277,7 +279,7 @@ const shanghai = {
   hint(g) { return `Cíl: ${g.round}`; },
   render(g) {
     let h = `<div class="round">Kolo ${g.round} / ${g.opts.rounds} – cíl <b>${g.round}</b></div><table class="sc"><thead><tr><th>Hráč</th><th>Body</th></tr></thead><tbody>`;
-    g.players.forEach((p, i) => h += `<tr class="${i === g.cur ? 'cur' : ''}">${nameCell(p)}<td class="big">${p.score}</td></tr>`);
+    g.players.forEach((p, i) => h += `<tr class="${i === g.cur ? 'cur' : ''}"><td class="nm">${esc(p.name)}</td><td class="big">${p.score}</td></tr>`);
     return h + '</tbody></table>';
   },
 };
@@ -312,7 +314,7 @@ const halveit = {
   hint(g) { return `Cíl: ${hiLabel(HI[g.round - 1])}`; },
   render(g) {
     let h = `<div class="round">Kolo ${g.round} / ${HI.length} – cíl <b>${hiLabel(HI[g.round - 1])}</b></div><table class="sc"><thead><tr><th>Hráč</th><th>Body</th></tr></thead><tbody>`;
-    g.players.forEach((p, i) => h += `<tr class="${i === g.cur ? 'cur' : ''}">${nameCell(p)}<td class="big">${p.score}</td></tr>`);
+    g.players.forEach((p, i) => h += `<tr class="${i === g.cur ? 'cur' : ''}"><td class="nm">${esc(p.name)}</td><td class="big">${p.score}</td></tr>`);
     return h + '</tbody></table>';
   },
 };
@@ -336,7 +338,7 @@ const scoring = {
     let h = `<div class="round">Kolo ${g.round} / ${g.opts.rounds}</div><table class="sc"><thead><tr><th>Hráč</th><th>Body</th><th>Průměr</th><th>Nejvíc</th></tr></thead><tbody>`;
     g.players.forEach((p, i) => {
       const ts = g.turns.filter(t => t.p === i);
-      h += `<tr class="${i === g.cur ? 'cur' : ''}">${nameCell(p)}<td class="big">${p.score}</td><td>${avg3(p.score, ts.length * 3)}</td><td>${ts.length ? Math.max(...ts.map(t => t.total)) : '–'}</td></tr>`;
+      h += `<tr class="${i === g.cur ? 'cur' : ''}"><td class="nm">${esc(p.name)}</td><td class="big">${p.score}</td><td>${avg3(p.score, ts.length * 3)}</td><td>${ts.length ? Math.max(...ts.map(t => t.total)) : '–'}</td></tr>`;
     });
     return h + '</tbody></table>';
   },
