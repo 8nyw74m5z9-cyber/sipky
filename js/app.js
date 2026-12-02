@@ -1,4 +1,4 @@
-import { boardSVG, marksSVG, makeDart, dartLabel, dartValue, regionCenter, wedgePath, R, ORDER, pointAt, MISS } from './board.js';
+import { boardTextureURL, boardSVG, marksSVG, makeDart, dartLabel, dartValue, regionCenter, wedgePath, R, ORDER, pointAt, MISS } from './board.js';
 import { CameraUnit, CAL_POINTS, defaultCalPoints, listCameras } from './camera.js';
 import { Fusion } from './detector.js';
 import { solveH, apply } from './homography.js';
@@ -6,6 +6,34 @@ import { GAMES, newGame, addDart, nextTurn, gameName, turnTotal, hint, renderSco
 import { saveGame, knownPlayers, playerStats, removeRecord, loadHistory, deletePlayer } from './stats.js';
 import { Link } from './net.js';
 import { SimWorld, SimCamera } from './sim.js';
+
+
+// ---------- ikony (čárové, ve stylu SF Symbols) ----------
+const ic = (d, extra = '') => `<svg class="i" viewBox="0 0 24 24" ${extra}>${d}</svg>`;
+const I = {
+  back: ic('<path d="M15 5l-7 7 7 7"/>'),
+  chev: ic('<path d="M9 5l7 7-7 7"/>'),
+  menu: ic('<path d="M4 7h16M4 12h16M4 17h16"/>'),
+  play: ic('<path d="M8 5.5v13l10-6.5z" fill="currentColor"/>'),
+  plus: ic('<path d="M12 5v14M5 12h14"/>'),
+  camera: ic('<path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/>'),
+  phone: ic('<rect x="7" y="2.5" width="10" height="19" rx="2.6"/><path d="M11 18.5h2"/>'),
+  chart: ic('<path d="M5 20V12M12 20V5M19 20v-7"/>'),
+  gear: ic('<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M21.2 12h-2.6M5.4 12H2.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8M18.5 18.5l-1.8-1.8M7.3 7.3L5.5 5.5"/>'),
+  undo: ic('<path d="M9 7L4.5 11.5 9 16"/><path d="M5 11.5h9a5 5 0 0 1 0 10h-2"/>'),
+  keys: ic('<rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M10.5 10h.01M14 10h.01M17.5 10h.01M7.5 14h9"/>'),
+  target: ic('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>'),
+  pull: ic('<path d="M12 19V6M7 11l5-5 5 5"/>'),
+  eye: ic('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>'),
+  sound: ic('<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>'),
+  mute: ic('<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>'),
+  trophy: ic('<path d="M8 4h8v4a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3.5 4M16 6h3a3 3 0 0 1-3.5 4M12 12v3.5M8.5 20h7M10 15.5h4V20h-4z"/>'),
+  home: ic('<path d="M4 11l8-7 8 7M6 9.5V20h12V9.5"/>'),
+  stop: ic('<rect x="6" y="6" width="12" height="12" rx="2.5"/>'),
+  check: ic('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+  x: ic('<path d="M6 6l12 12M18 6L6 18"/>'),
+  up: ic('<path d="M12 19V5M6 11l6-6 6 6"/>'),
+};
 
 // ---------- úložiště ----------
 const LS = {
@@ -25,6 +53,7 @@ let statsPlayer = null;
 let showPreview = false;
 
 const app = document.getElementById('app');
+{ const amb = document.createElement('div'); amb.className = 'ambient'; document.body.prepend(amb); const t = boardTextureURL(); if (t) document.documentElement.style.setProperty('--board-img', `url(${t})`); }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function toast(t, ms = 2200) {
   const el = document.getElementById('toast');
@@ -263,14 +292,13 @@ function render() {
 function renderHome() {
   const calOk = cal && !cal.fresh;
   app.innerHTML = `<div class="home">
-    <div class="logo">${boardSVG()}<h1>Šipky</h1></div>
+    <div class="hero">${boardSVG()}<h1>Šipky</h1><p>Kamera počítá, ty házíš.</p></div>
     <div class="menu">
-      ${game && !game.over ? `<button class="btn primary" data-act="resume">▶ Pokračovat: ${esc(gameName(game))}</button>` : ''}
-      <button class="btn ${game && !game.over ? '' : 'primary'}" data-act="go" data-to="setup">Nová hra</button>
-      <button class="btn" data-act="go" data-to="calib">📷 Kamera a kalibrace ${calOk ? '<span class="ok">✓</span>' : '<span class="warn">nezkalibrováno</span>'}</button>
-      <button class="btn" data-act="go" data-to="link">📱 Druhý telefon ${link && link.connected ? '<span class="ok">připojeno</span>' : ''}</button>
-      <button class="btn" data-act="go" data-to="stats">📊 Statistiky</button>
-      <button class="btn" data-act="go" data-to="settings">⚙ Nastavení</button>
+      ${game && !game.over ? `<button class="btn primary" data-act="resume">${I.play}<span>Pokračovat · ${esc(gameName(game))}</span></button>` : ''}
+      <button class="btn ${game && !game.over ? '' : 'primary'}" data-act="go" data-to="setup">${I.target}<span>Nová hra</span></button>
+      <button class="btn" data-act="go" data-to="calib">${I.camera}<span class="grow">Kamera a kalibrace</span>${calOk ? `<span class="ok">${I.check}</span>` : '<span class="warn">nastavit</span>'}</button>
+      <button class="btn" data-act="go" data-to="link">${I.phone}<span class="grow">Druhý telefon</span>${link && link.connected ? '<span class="ok">připojeno</span>' : ''}</button>
+      <div class="row" style="margin:0"><button class="btn" data-act="go" data-to="stats">${I.chart}<span>Statistiky</span></button><button class="btn" data-act="go" data-to="settings">${I.gear}<span>Nastavení</span></button></div>
     </div>
   </div>`;
 }
@@ -280,7 +308,7 @@ function renderSetup() {
   const E = GAMES[setup.type];
   const opts = { ...E.defaults, ...(setup.optsByType?.[setup.type] || {}) };
   const known = knownPlayers().filter(n => !setup.players.includes(n));
-  let h = `<div class="page"><header class="bar"><button class="ic" data-act="go" data-to="home">‹</button><h2>Nová hra</h2></header>
+  let h = `<div class="page"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Nová hra</h2></header>
   <h3>Hra</h3><div class="games">`;
   for (const [k, g] of Object.entries(GAMES)) h += `<button class="gcard ${k === setup.type ? 'sel' : ''}" data-act="settype" data-type="${k}">${esc(g.title)}</button>`;
   h += `</div>`;
@@ -295,10 +323,10 @@ function renderSetup() {
   h += `<h3>Hráči (pořadí hodu)</h3><div class="players">`;
   setup.players.forEach((n, i) => {
     h += `<div class="prow"><span class="pn">${i + 1}.</span><input value="${esc(n)}" data-pi="${i}" class="pname">
-      <button class="ic" data-act="pup" data-i="${i}" ${i === 0 ? 'disabled' : ''}>↑</button>
-      <button class="ic" data-act="pdel" data-i="${i}" ${setup.players.length <= 1 ? 'disabled' : ''}>✕</button></div>`;
+      <button class="ic" data-act="pup" data-i="${i}" ${i === 0 ? 'disabled' : ''}>${I.up}</button>
+      <button class="ic" data-act="pdel" data-i="${i}" ${setup.players.length <= 1 ? 'disabled' : ''}>${I.x}</button></div>`;
   });
-  h += `<button class="btn small" data-act="padd">+ Přidat hráče</button>`;
+  h += `<button class="btn small" data-act="padd">${I.plus}<span>Přidat hráče</span></button>`;
   if (known.length) h += `<div class="chips">${known.slice(0, 12).map(n => `<button class="chip" data-act="pknown" data-name="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div>`;
   h += `</div><button class="btn primary big" data-act="start">Začít hru</button></div>`;
   app.innerHTML = h;
@@ -326,9 +354,9 @@ function camChipsHTML() {
   const chips = [];
   if (settings.useCam) {
     const ok = cam && cam.ready && cam.running;
-    chips.push(`<span class="chip ${ok ? 'on' : 'off'}" data-act="go" data-to="calib">📷 ${ok ? (settings.source === 'sim' ? 'sim' : '✓') : (cal && !cal.fresh ? '…' : 'kalibrovat')}</span>`);
+    chips.push(`<span class="chip ${ok ? 'on' : 'off'}" data-act="go" data-to="calib">${I.camera}${ok ? (settings.source === 'sim' ? 'sim' : '') : (cal && !cal.fresh ? '…' : 'kalibrovat')}</span>`);
   }
-  for (const [id, r] of Object.entries(remotes)) chips.push(`<span class="chip ${r.ready ? 'on' : 'off'}">📱${id.slice(1)} ${r.ready ? '✓' : '…'}</span>`);
+  for (const [id, r] of Object.entries(remotes)) chips.push(`<span class="chip ${r.ready ? 'on' : 'off'}">${I.phone}${id.slice(1)}${r.ready ? '' : ' …'}</span>`);
   return chips.join('');
 }
 function updateCamChips() { const el = document.querySelector('.camchips'); if (el) el.innerHTML = camChipsHTML(); }
@@ -349,38 +377,40 @@ function renderGame() {
   let overlay = '';
   if (g.over) {
     const w = g.winner != null ? g.players[g.winner].name : null;
-    overlay = `<div class="overlay"><div class="dlg"><h2>${g.msg ? esc(g.msg) + '<br>' : ''}${w ? '🏆 ' + esc(w) : 'Konec hry'}</h2>
+    overlay = `<div class="overlay"><div class="dlg"><div class="winner">${I.trophy}${g.msg ? `<h2>${esc(g.msg)}</h2>` : ''}<div class="wn">${w ? esc(w) : 'Konec hry'}</div></div>
       ${renderScore(g)}
-      <div class="row"><button class="btn primary" data-act="rematch">Odveta</button><button class="btn" data-act="undo">↶ Zpět</button></div>
+      <div class="row"><button class="btn primary" data-act="rematch">Odveta</button><button class="btn" data-act="undo">${I.undo}<span>Zpět</span></button></div>
       <div class="row"><button class="btn" data-act="gostats">Statistiky</button><button class="btn" data-act="endgame">Domů</button></div></div></div>`;
   } else if (g.legOver) {
-    overlay = `<div class="banner">${esc(g.msg || 'Leg')} <button class="btn small primary" data-act="next">Další leg ›</button></div>`;
+    overlay = `<div class="banner">${esc(g.msg || 'Leg')} <button class="btn small primary" data-act="next">Další leg</button></div>`;
   }
   const kpHTML = kp.open ? `<div class="keypad">
       <div class="kprow">${[1, 2, 3].map(m => `<button class="${kp.mult === m ? 'sel' : ''}" data-act="kpm" data-m="${m}">${m === 1 ? 'Single' : m === 2 ? 'Double' : 'Treble'}</button>`).join('')}</div>
       <div class="kpgrid">${[...Array(20)].map((_, i) => `<button data-act="kpn" data-n="${i + 1}">${i + 1}</button>`).join('')}
       <button data-act="kpn" data-n="25">${kp.mult === 2 ? 'Bull' : '25'}</button><button data-act="kpn" data-n="0">Mimo</button></div></div>` : '';
   app.innerHTML = `<div class="game">
-    <header class="gbar"><button class="ic" data-act="menu">☰</button>
-      <div class="gtitle">${esc(gameName(g))}${g.opts.legs > 1 ? ` · leg ${g.leg}` : ''}</div>
+    <header class="gbar"><button class="ic" data-act="menu">${I.menu}</button>
+      <div class="gtitle">${esc(gameName(g))}${g.opts.legs > 1 ? ` <small>· leg ${g.leg}</small>` : ''}</div>
       <div class="camchips">${camChipsHTML()}</div></header>
     <div class="gmain">
       <div class="boardwrap">${boardSVG(targetHighlight(g) + turnMarks, 'id="gboard"')}
         ${showPreview ? '<div class="preview" id="preview"></div>' : ''}
       </div>
       <div class="side">
-        <div class="who"><span class="lbl">Hází</span> <b>${esc(p.name)}</b> ${editSlot != null ? '<span class="editing">oprava hodu ' + (editSlot + 1) + ' – klepni na terč nebo klávesnici</span>' : ''}</div>
-        <div class="turnbar">${slots}<div class="ttotal ${busted ? 'bust' : ''}">${busted ? 'PŘES' : total}</div></div>
-        ${hn ? `<div class="hint">${esc(hn)}</div>` : ''}
-        <div class="actions">
-          <button class="btn" data-act="undo">↶ Zpět</button>
-          <button class="btn" data-act="miss">Mimo</button>
-          <button class="btn ${kp.open ? 'sel' : ''}" data-act="kp">⌨</button>
-          <button class="btn primary" data-act="next">Další ›</button>
+        <div class="panel">
+          <div class="who"><span class="lbl">Hází</span><b>${esc(p.name)}</b>${editSlot != null ? '<span class="editing">Oprava hodu ' + (editSlot + 1) + ' – klepni na terč nebo na klávesnici</span>' : ''}</div>
+          <div class="turnbar">${slots}<div class="ttotal ${busted ? 'bust' : ''}">${busted ? 'PŘES' : total}</div></div>
+          ${hn ? `<div class="hint">${esc(hn)}</div>` : ''}
+          <div class="actions">
+            <button class="btn" data-act="undo">${I.undo}<span>Zpět</span></button>
+            <button class="btn" data-act="miss">Mimo</button>
+            <button class="btn ${kp.open ? 'sel' : ''}" data-act="kp" aria-label="Klávesnice">${I.keys}</button>
+            <button class="btn primary" data-act="next"><span>Další</span>${I.chev}</button>
+          </div>
+          ${kpHTML}
         </div>
-        ${kpHTML}
-        ${settings.source === 'sim' && settings.useCam ? `<div class="actions sim"><button class="btn small" data-act="simthrow">🎯 Hod (simulace)</button><button class="btn small" data-act="simclear">✋ Vytáhnout (simulace)</button><button class="btn small" data-act="preview">📷 Náhled</button></div>` : ''}
-        <div class="scorecard">${renderScore(g)}</div>
+        ${settings.source === 'sim' && settings.useCam ? `<div class="simrow"><button class="btn small" data-act="simthrow">${I.target}<span>Hod (simulace)</span></button><button class="btn small" data-act="simclear">${I.pull}<span>Vytáhnout</span></button><button class="btn small" data-act="preview">${I.eye}<span>Náhled</span></button></div>` : ''}
+        <div class="panel scorecard">${renderScore(g)}</div>
       </div>
     </div>${overlay}</div>`;
   const svg = document.getElementById('gboard');
@@ -411,12 +441,12 @@ function renderMenu() {
   const m = document.createElement('div');
   m.className = 'overlay';
   m.innerHTML = `<div class="dlg"><h2>Menu</h2>
-    <button class="btn" data-act="closemenu">Pokračovat ve hře</button>
-    <button class="btn" data-act="go" data-to="calib">📷 Kamera a kalibrace</button>
-    <button class="btn" data-act="togglecam">${settings.useCam ? 'Vypnout kameru (jen ručně)' : 'Zapnout kameru'}</button>
-    <button class="btn" data-act="togglevoice">${settings.voice ? '🔇 Vypnout hlas' : '🔊 Zapnout hlas'}</button>
-    <button class="btn" data-act="go" data-to="home">Domů (hra zůstane uložená)</button>
-    <button class="btn danger" data-act="endgame">Ukončit hru</button></div>`;
+    <button class="btn" data-act="closemenu">${I.play}<span>Pokračovat ve hře</span></button>
+    <button class="btn" data-act="go" data-to="calib">${I.camera}<span>Kamera a kalibrace</span></button>
+    <button class="btn" data-act="togglecam">${I.eye}<span>${settings.useCam ? 'Vypnout kameru (zadávat ručně)' : 'Zapnout kameru'}</span></button>
+    <button class="btn" data-act="togglevoice">${settings.voice ? I.mute : I.sound}<span>${settings.voice ? 'Vypnout hlas' : 'Zapnout hlas'}</span></button>
+    <button class="btn" data-act="go" data-to="home">${I.home}<span>Domů (hra zůstane uložená)</span></button>
+    <button class="btn danger" data-act="endgame">${I.stop}<span>Ukončit hru</span></button></div>`;
   document.querySelector('.game').appendChild(m);
 }
 
@@ -427,13 +457,13 @@ function stopCalibLoop() { if (calLoop) cancelAnimationFrame(calLoop); calLoop =
 async function renderCalib() {
   const camRole = role === 'camera';
   app.innerHTML = `<div class="page calib">
-    <header class="bar">${camRole ? '' : '<button class="ic" data-act="calback">‹</button>'}<h2>${camRole ? 'Režim kamery' : 'Kamera a kalibrace'}</h2></header>
-    ${camRole ? `<div class="camrole"><div>${esc(linkStatus)}</div><div class="rinfo">${esc(remoteInfo)}</div></div>` : ''}
+    <header class="topbar">${camRole ? '' : `<button class="ic" data-act="calback">${I.back}</button>`}<h2>${camRole ? 'Režim kamery' : 'Kamera a kalibrace'}</h2></header>
+    ${camRole ? `<div class="camrole glass"><div>${esc(linkStatus)}</div><div class="rinfo">${esc(remoteInfo)}</div></div>` : ''}
     <div class="calwrap"><canvas id="calc"></canvas><div class="calmsg" id="calmsg">Spouštím kameru…</div></div>
     <div class="calstatus" id="calstatus"></div>
     <p class="help">Přetáhni 5 bodů na terči: průsečíky <b>vnějšího drátu double</b> s dráty mezi výsečemi <b>20|1, 6|10, 3|19, 11|14</b> a <b>střed bullu</b>. Žlutá síť musí sedět na dráty terče. Pak ulož.</p>
     <div class="row"><button class="btn primary" data-act="calsave">Uložit kalibraci</button><button class="btn" data-act="calreset">Výchozí body</button><button class="btn" data-act="calempty">Terč je prázdný</button></div>
-    ${settings.source === 'sim' ? '<div class="row"><button class="btn small" data-act="calsim">Auto (simulace)</button><button class="btn small" data-act="simthrow">🎯 Hod</button><button class="btn small" data-act="simclear">✋ Vytáhnout</button></div>' : ''}
+    ${settings.source === 'sim' ? `<div class="row"><button class="btn small" data-act="calsim">Auto (simulace)</button><button class="btn small" data-act="simthrow">${I.target}<span>Hod</span></button><button class="btn small" data-act="simclear">${I.pull}<span>Vytáhnout</span></button></div>` : ''}
     <div class="opt"><span>Zdroj</span><div class="seg"><button class="${settings.source === 'camera' ? 'sel' : ''}" data-act="src" data-v="camera">Kamera</button><button class="${settings.source === 'sim' ? 'sel' : ''}" data-act="src" data-v="sim">Simulace</button></div></div>
     <div class="opt"><span>Kamera</span><select id="camsel"><option value="">Zadní (výchozí)</option></select></div>
     <div class="opt"><span>Poloha kamery</span><select id="sidesel">
@@ -568,7 +598,7 @@ function setupCalCanvas() {
 function renderStats() {
   const names = knownPlayers();
   if (!statsPlayer || !names.includes(statsPlayer)) statsPlayer = names[0] || null;
-  let h = `<div class="page stats"><header class="bar"><button class="ic" data-act="go" data-to="home">‹</button><h2>Statistiky</h2></header>`;
+  let h = `<div class="page stats"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Statistiky</h2></header>`;
   if (!statsPlayer) { app.innerHTML = h + '<p class="help">Zatím žádné dohrané hry.</p></div>'; return; }
   h += `<div class="chips">${names.map(n => `<button class="chip ${n === statsPlayer ? 'sel' : ''}" data-act="statsp" data-name="${esc(n)}">${esc(n)}</button>`).join('')}</div>`;
   const s = playerStats(statsPlayer), x = s.x01;
@@ -606,7 +636,7 @@ function renderStats() {
     const dots = s.heat.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.2"/>`).join('');
     h += `<h3>Kam šipky padají (${s.heat.length})</h3><div class="heat">${boardSVG(`<g class="hdots">${dots}</g>`)}</div>`;
   }
-  h += `<h3>Poslední hry</h3><div class="recent">${s.recent.map(r => `<div class="rg"><span>${new Date(r.date).toLocaleDateString('cs-CZ')} ${esc(r.title)}</span><span>${r.players.length > 1 ? (r.won ? '🏆 výhra' : 'prohra') : ''} ${r.s.tDarts ? 'Ø ' + (r.s.points / r.s.tDarts * 3).toFixed(1) : r.s.score != null ? r.s.score : ''}</span></div>`).join('')}</div>`;
+  h += `<h3>Poslední hry</h3><div class="recent">${s.recent.map(r => `<div class="rg"><span>${new Date(r.date).toLocaleDateString('cs-CZ')} ${esc(r.title)}</span><span>${r.players.length > 1 ? (r.won ? 'výhra' : 'prohra') : ''} ${r.s.tDarts ? 'Ø ' + (r.s.points / r.s.tDarts * 3).toFixed(1) : r.s.score != null ? r.s.score : ''}</span></div>`).join('')}</div>`;
   h += `<button class="btn danger small" data-act="delplayer">Smazat statistiky hráče ${esc(statsPlayer)}</button></div>`;
   app.innerHTML = h;
 }
@@ -614,12 +644,12 @@ function renderStats() {
 // ---------- druhý telefon ----------
 function renderLink() {
   const isHost = link && link.role === 'host';
-  let h = `<div class="page"><header class="bar"><button class="ic" data-act="go" data-to="home">‹</button><h2>Druhý telefon</h2></header>
+  let h = `<div class="page"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Druhý telefon</h2></header>
   <p class="help">Druhý telefon postav z <b>druhé strany terče</b>, čím větší úhel mezi telefony, tím přesnější. Oba telefony musí mít internet (stačí stejná Wi-Fi). Na druhém telefonu otevři tuto aplikaci a zvol „Tento telefon je kamera“.</p>`;
   h += `<h3>Tento telefon počítá skóre</h3>`;
   if (isHost) {
     h += `<div class="code">${esc(link.code)}</div><p class="center">${esc(linkStatus)}</p>`;
-    for (const [id, r] of Object.entries(remotes)) h += `<p class="center">📱 Kamera ${id.slice(1)}: ${r.ready ? 'zkalibrovaná, posílá zásahy ✓' : 'připojená, čeká na kalibraci'}</p>`;
+    for (const [id, r] of Object.entries(remotes)) h += `<p class="center">Kamera ${id.slice(1)}: ${r.ready ? 'zkalibrovaná, posílá zásahy ✓' : 'připojená, čeká na kalibraci'}</p>`;
     h += `<button class="btn" data-act="linkclose">Zrušit propojení</button>`;
   } else h += `<button class="btn primary" data-act="linkhost">Vytvořit kód pro propojení</button>`;
   h += `<h3>Tento telefon je jen kamera</h3><div class="row"><input id="codein" inputmode="numeric" maxlength="4" placeholder="kód" class="codein"><button class="btn" data-act="linkjoin">Připojit</button></div>
@@ -630,7 +660,7 @@ function renderLink() {
 // ---------- nastavení ----------
 function renderSettings() {
   const sw = (k, l) => `<div class="opt"><span>${l}</span><div class="seg"><button class="${settings[k] ? 'sel' : ''}" data-act="setb" data-k="${k}" data-v="1">Ano</button><button class="${!settings[k] ? 'sel' : ''}" data-act="setb" data-k="${k}" data-v="0">Ne</button></div></div>`;
-  app.innerHTML = `<div class="page"><header class="bar"><button class="ic" data-act="go" data-to="home">‹</button><h2>Nastavení</h2></header>
+  app.innerHTML = `<div class="page"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Nastavení</h2></header>
     ${sw('voice', 'Hlásit skóre hlasem')}${sw('sound', 'Pípnutí při zásahu')}${sw('useCam', 'Počítat kamerou')}
     <p class="help">Aplikace ukládá vše jen v tomto telefonu. Hlas používá český hlas systému (iPhone: Nastavení → Zpřístupnění → Předčítání → Hlasy → Čeština).</p>
     <button class="btn danger" data-act="wipe">Smazat všechna data</button>

@@ -87,13 +87,128 @@ export function marksSVG(darts, cls = 'mk') {
   let s = '';
   darts.forEach((d, i) => {
     if (d.x == null) return;
-    s += `<g class="${cls}" transform="translate(${d.x} ${d.y})"><circle r="9"/><text y="4.5" text-anchor="middle">${i + 1}</text></g>`;
+    s += `<g class="${cls}" transform="translate(${d.x} ${d.y})"><circle class="o" r="6"/><circle class="c" r="2.6"/><text x="9" y="-7" text-anchor="middle">${i + 1}</text></g>`;
   });
   return s;
 }
 
 export function boardSVG(extra = '', attrs = '') {
-  return `<svg class="board" viewBox="-230 -230 460 460" ${attrs}>${boardSVGInner()}<g class="marks">${extra}</g></svg>`;
+  const tex = boardTextureURL();
+  const face = tex ? `<image href="${tex}" x="-230" y="-230" width="460" height="460"/>` : boardSVGInner();
+  return `<svg class="board" viewBox="-230 -230 460 460" ${attrs}>${face}<g class="marks">${extra}</g></svg>`;
+}
+
+// ---------- realistický sisalový terč (kreslený jednou do canvasu) ----------
+const SISAL = { dark: [30, 28, 26], light: [226, 210, 168], red: [196, 37, 42], green: [24, 118, 62] };
+
+function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+
+export function renderBoardTexture(N = 1200) {
+  const c = document.createElement('canvas');
+  c.width = c.height = N;
+  const ctx = c.getContext('2d');
+  const k = N / 460, C = N / 2;
+  const rnd = rng(7);
+  // podklad – plochy terče
+  ctx.save(); ctx.translate(C, C); ctx.scale(k, k);
+  const surround = ctx.createRadialGradient(0, 0, 165, 0, 0, 229);
+  surround.addColorStop(0, '#1a1a1a'); surround.addColorStop(0.85, '#111'); surround.addColorStop(1, '#060606');
+  ctx.fillStyle = surround; ctx.beginPath(); ctx.arc(0, 0, 228, 0, Math.PI * 2); ctx.fill();
+  const rgb = a => `rgb(${a[0]},${a[1]},${a[2]})`;
+  for (let i = 0; i < 20; i++) {
+    const a1 = i * 18 - 9, a2 = i * 18 + 9, dark = i % 2 === 0;
+    const single = rgb(dark ? SISAL.dark : SISAL.light), ring = rgb(dark ? SISAL.red : SISAL.green);
+    for (const [r1, r2, col] of [[R.bullOut, R.trebIn, single], [R.trebIn, R.trebOut, ring], [R.trebOut, R.dblIn, single], [R.dblIn, R.dblOut, ring]]) {
+      ctx.fillStyle = col; ctx.fill(new Path2D(wedgePath(r1, r2 + 0.3, a1 - 0.15, a2 + 0.15)));
+    }
+  }
+  ctx.fillStyle = rgb(SISAL.green); ctx.beginPath(); ctx.arc(0, 0, R.bullOut, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = rgb(SISAL.red); ctx.beginPath(); ctx.arc(0, 0, R.bullIn, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // sisal: zrnitá vlákna z čela + jemné shluky
+  const blot = document.createElement('canvas'); blot.width = blot.height = 120;
+  const bctx = blot.getContext('2d'), bd = bctx.createImageData(120, 120);
+  for (let i = 0; i < bd.data.length; i += 4) { const v = rnd() * 255; bd.data[i] = bd.data[i + 1] = bd.data[i + 2] = v; bd.data[i + 3] = 255; }
+  bctx.putImageData(bd, 0, 0);
+  const big = document.createElement('canvas'); big.width = big.height = N;
+  const gctx = big.getContext('2d'); gctx.imageSmoothingEnabled = true; gctx.drawImage(blot, 0, 0, N, N);
+  const bl = gctx.getImageData(0, 0, N, N).data;
+  const img = ctx.getImageData(0, 0, N, N), d = img.data;
+  const rFace = 170.5 * k;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const dx = x - C, dy = y - C, rr = Math.sqrt(dx * dx + dy * dy);
+    const p = (y * N + x) * 4;
+    if (rr < rFace) {
+      // vlákna: jemné zrno + kratičké radiální čárky (náhodné pruhy podle úhlu)
+      const ang = Math.atan2(dy, dx);
+      const streak = Math.sin(ang * 900 + rr * 0.05) * Math.sin(ang * 377 + 1.3);
+      const f = 1 + (rnd() - 0.5) * 0.26 + (bl[p] / 255 - 0.5) * 0.12 + streak * 0.035;
+      const add = (rnd() - 0.5) * 16;
+      d[p] = Math.max(0, Math.min(255, d[p] * f + add));
+      d[p + 1] = Math.max(0, Math.min(255, d[p + 1] * f + add));
+      d[p + 2] = Math.max(0, Math.min(255, d[p + 2] * f + add * 0.8));
+    } else if (rr < 228 * k) {
+      const add = (rnd() - 0.5) * 6;
+      d[p] += add; d[p + 1] += add; d[p + 2] += add;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  ctx.save(); ctx.translate(C, C); ctx.scale(k, k);
+  // světlo shora zleva a stín na okraji sisalu (vystupuje z obruče)
+  ctx.save();
+  ctx.beginPath(); ctx.arc(0, 0, 228, 0, Math.PI * 2); ctx.clip();
+  const light = ctx.createLinearGradient(-200, -220, 200, 220);
+  light.addColorStop(0, 'rgba(255,248,230,0.13)'); light.addColorStop(0.5, 'rgba(0,0,0,0)'); light.addColorStop(1, 'rgba(0,0,0,0.28)');
+  ctx.fillStyle = light; ctx.fillRect(-230, -230, 460, 460);
+  const edge = ctx.createRadialGradient(0, 0, 150, 0, 0, 172);
+  edge.addColorStop(0, 'rgba(0,0,0,0)'); edge.addColorStop(1, 'rgba(0,0,0,0.38)');
+  ctx.fillStyle = edge; ctx.beginPath(); ctx.arc(0, 0, 171, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // kovová pavučina: stín, kov, odlesk
+  const wires = (pass) => {
+    const w = pass === 'shadow' ? 1.6 : pass === 'metal' ? 1.05 : 0.38;
+    ctx.lineWidth = w; ctx.lineCap = 'round';
+    ctx.save();
+    if (pass === 'shadow') { ctx.translate(0.9, 1.3); ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.filter = 'blur(0.8px)'; }
+    else if (pass === 'metal') { const g = ctx.createLinearGradient(-170, -170, 170, 170); g.addColorStop(0, '#f1f3f5'); g.addColorStop(0.5, '#b4bac1'); g.addColorStop(1, '#7d848c'); ctx.strokeStyle = g; }
+    else { ctx.translate(-0.25, -0.3); ctx.strokeStyle = 'rgba(255,255,255,0.75)'; }
+    for (const r of [R.bullIn, R.bullOut, R.trebIn, R.trebOut, R.dblIn, R.dblOut]) { ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke(); }
+    for (let i = 0; i < 20; i++) {
+      const [x1, y1] = pointAt(R.bullOut, i * 18 + 9), [x2, y2] = pointAt(R.dblOut + 6, i * 18 + 9);
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    }
+    ctx.restore();
+  };
+  wires('shadow'); wires('metal'); wires('hi');
+
+  // čísla – kovový drát
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '700 25px "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
+  for (let i = 0; i < 20; i++) {
+    const [nx, ny] = pointAt(198, i * 18);
+    ctx.save(); ctx.translate(nx, ny);
+    ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillText(String(ORDER[i]), 1, 1.6);
+    const g = ctx.createLinearGradient(0, -11, 0, 11); g.addColorStop(0, '#ffffff'); g.addColorStop(0.55, '#c3c8ce'); g.addColorStop(1, '#8a9097');
+    ctx.fillStyle = g; ctx.fillText(String(ORDER[i]), 0, 0);
+    ctx.restore();
+  }
+  // obruč – zkosená hrana
+  const rim = ctx.createLinearGradient(-228, -228, 228, 228);
+  rim.addColorStop(0, 'rgba(255,255,255,0.22)'); rim.addColorStop(0.5, 'rgba(255,255,255,0.03)'); rim.addColorStop(1, 'rgba(0,0,0,0.6)');
+  ctx.strokeStyle = rim; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(0, 0, 226.2, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+  return c;
+}
+
+let _texURL = null;
+export function boardTextureURL() {
+  if (_texURL) return _texURL;
+  if (typeof document === 'undefined') return null;
+  try { _texURL = renderBoardTexture(1200).toDataURL('image/png'); } catch { _texURL = null; }
+  return _texURL;
 }
 
 // kreslení terče do canvasu (simulace)

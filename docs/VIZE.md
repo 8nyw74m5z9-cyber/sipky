@@ -14,6 +14,9 @@ Jen pro autora (Robert), ne do App Store.
 | Obrazovka hry | Musí tam být **terč**, **jména hráčů**, **kdo právě hází**, **scorekarta**. |
 | Grafika | Doladí se později. |
 | Oprava | Ruční oprava hodu klepnutím na terč (návrh Clauda, plyne z přesnosti 1 kamery). |
+| Vzhled (2. 12.) | **Nesmí vypadat jako „AI slop“.** Styl **Apple Liquid Glass**: průsvitné skleněné panely, pod menu musí být **opravdu vidět terč**. |
+| Terč (2. 12.) | Trochu **3D** a ať vypadá jako **skutečný sisalový terč** (struktura vláken, kovové dráty, stín). |
+| Písmo (2. 12.) | Původní písmo „nic moc“ → SF Pro / SF Rounded na iPhonu (záložní Inter), čísla zaoblená tabulková. Žádná emoji, vlastní čárové ikony. |
 
 ## Implementováno (v1)
 - Kalibrace kamery (5 bodů na terči), automatický odhad polohy kamery z kalibrace.

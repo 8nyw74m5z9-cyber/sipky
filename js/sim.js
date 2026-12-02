@@ -1,5 +1,5 @@
 // Simulovaný terč a kamery – pro testování detekce bez telefonu.
-import { drawBoardCanvas, pointAt } from './board.js';
+import { renderBoardTexture, pointAt } from './board.js';
 import { solveH, apply } from './homography.js';
 import { CAL_POINTS } from './camera.js';
 
@@ -61,7 +61,7 @@ export class SimCamera {
     tex.width = TW; tex.height = TW;
     const tctx = tex.getContext('2d');
     tctx.fillStyle = '#000'; tctx.fillRect(0, 0, TW, TW);
-    drawBoardCanvas(tctx, S, TW / 2, TW / 2);
+    tctx.drawImage(renderBoardTexture(TW), 0, 0);
     const td = tctx.getImageData(0, 0, TW, TW).data;
     const src = [], dst = [];
     for (let a = 0; a < 360; a += 45) for (const r of [60, 200]) { const [x, y] = pointAt(r, a); src.push([x, y]); const [u, v] = this.project([x, y, 0]); dst.push([u, v]); }
