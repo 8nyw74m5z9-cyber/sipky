@@ -92,6 +92,33 @@ export function renamePlayer(from, to) {
   saveHistory(h);
 }
 
+// data hráče pro kamaráda: jeho hry bez bodů mapy zásahů
+export function exportPlayer(name) {
+  const records = loadHistory().filter(r => r.sum && r.sum[name]).map(r => {
+    const sum = {};
+    for (const [k, s] of Object.entries(r.sum)) { const { heat, ...rest } = s; sum[k] = rest; }
+    return { ...r, sum };
+  });
+  return { app: 'sipky', v: 1, player: name, exported: Date.now(), records };
+}
+
+// načtení dat od kamaráda: přidá hry, které tu ještě nejsou (stejná hra = stejný začátek a hráči)
+export function importData(data) {
+  if (!data || data.app !== 'sipky' || !Array.isArray(data.records)) return { err: 'Tohle není soubor ze Šipek' };
+  const h = loadHistory(), key = r => `${r.id}|${[...r.players].sort().join(',')}`;
+  const have = new Set(h.map(key));
+  let added = 0;
+  for (const r of data.records) {
+    if (!r || typeof r.date !== 'number' || !Array.isArray(r.players) || !r.sum || typeof r.sum !== 'object') continue;
+    if (have.has(key(r))) continue;
+    have.add(key(r)); h.push(r); added++;
+  }
+  h.sort((a, b) => a.date - b.date);
+  if (h.length > 3000) h.splice(0, h.length - 3000);
+  saveHistory(h);
+  return { added, player: data.player };
+}
+
 export function deletePlayer(name) {
   const h = loadHistory().filter(r => !(r.players.length === 1 && r.players[0] === name));
   for (const r of h) if (r.sum[name]) { delete r.sum[name]; }

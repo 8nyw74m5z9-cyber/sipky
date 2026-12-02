@@ -3,13 +3,14 @@ import { CameraUnit, CAL_POINTS, defaultCalPoints, listCameras } from './camera.
 import { Fusion } from './detector.js';
 import { solveH, apply } from './homography.js';
 import { GAMES, newGame, addDart, nextTurn, gameName, turnTotal, hint, renderScore, announce } from './games.js';
-import { saveGame, knownPlayers, playerStats, removeRecord, loadHistory, deletePlayer, renamePlayer, playerRecords, monthlyStats, headToHead } from './stats.js';
+import { saveGame, knownPlayers, playerStats, removeRecord, loadHistory, deletePlayer, renamePlayer, playerRecords, monthlyStats, headToHead, summarize, exportPlayer, importData } from './stats.js';
+import { resultCard, statsCard, shareCanvas, shareJSON } from './share.js';
 import { loadProfiles, addProfile, updateProfile, deleteProfile, profileByName, GOAL_TYPES, COLORS, goalState, goalText, fmtValue, checkGoals } from './profiles.js';
 import { Link } from './net.js';
 import { SimWorld, SimCamera } from './sim.js';
 import { applyLens } from './lens.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 5';
+const VERSION = '3. 12. – 6';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -39,6 +40,7 @@ const I = {
   up: ic('<path d="M12 19V5M6 11l6-6 6 6"/>'),
   user: ic('<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c1.2-4 4.2-6 7.5-6s6.3 2 7.5 6"/>'),
   trash: ic('<path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/>'),
+  share: ic('<path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M6 11H5v10h14V11h-1"/>'),
 };
 
 // ---------- úložiště ----------
@@ -464,7 +466,7 @@ function renderGame() {
     overlay = `<div class="overlay"><div class="dlg"><div class="winner">${I.trophy}${g.msg ? `<h2>${esc(g.msg)}</h2>` : ''}<div class="wn">${w ? esc(w) : 'Konec hry'}</div></div>
       ${renderScore(g)}
       <div class="row"><button class="btn primary" data-act="rematch">Odveta</button><button class="btn" data-act="undo">${I.undo}<span>Zpět</span></button></div>
-      <div class="row"><button class="btn" data-act="gostats">Statistiky</button><button class="btn" data-act="endgame">Domů</button></div></div></div>`;
+      <div class="row"><button class="btn" data-act="sharegame">${I.share}<span>Sdílet</span></button><button class="btn" data-act="gostats">Statistiky</button><button class="btn" data-act="endgame">Domů</button></div></div></div>`;
   } else if (g.legOver) {
     overlay = `<div class="banner">${esc(g.msg || 'Leg')} <button class="btn small primary" data-act="next">Další leg</button></div>`;
   }
@@ -744,7 +746,7 @@ function setupCalCanvas() {
 function goalsAfterSave(g) {
   const done = checkGoals(g.players.map(p => p.name), playerStats, loadHistory());
   done.forEach((d, i) => setTimeout(() => {
-    toast(`🎯 ${d.name}: cíl splněn – ${goalText(d.goal)}`, 5000);
+    toast(`${d.name}: cíl splněn – ${goalText(d.goal)}`, 5000);
     beep(1320, 0.15);
     if (settings.voice) say(`${d.name} splnil cíl. ${goalText(d.goal).replace('≥', 'aspoň').replace('≤', 'nejvýš')}`);
   }, 1800 + i * 5200));
@@ -816,7 +818,7 @@ function renderStats() {
   // profily první, pak ostatní hráči z historie
   const profs = loadProfiles(), names = [...new Set([...profs.map(p => p.name), ...knownPlayers()])];
   if (!statsPlayer || !names.includes(statsPlayer)) statsPlayer = names[0] || null;
-  let h = `<div class="page stats"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Statistiky</h2></header>`;
+  let h = `<div class="page stats"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Statistiky</h2>${statsPlayer ? `<button class="ic" data-act="sharestats" aria-label="Sdílet">${I.share}</button>` : ''}</header>`;
   if (!statsPlayer) { app.innerHTML = h + '<p class="help">Zatím žádné dohrané hry.</p></div>'; return; }
   const dot = n => { const p = profileByName(n); return p ? `<i class="pdot" style="background:${p.color}"></i>` : ''; };
   h += `<div class="chips">${names.map(n => `<button class="chip ${n === statsPlayer ? 'sel' : ''}" data-act="statsp" data-name="${esc(n)}">${dot(n)}${esc(n)}</button>`).join('')}</div>`;
@@ -887,9 +889,34 @@ function renderStats() {
     h += `<h3>Kam šipky padají (${s.heat.length})</h3><div class="heat">${boardSVG(`<g class="hdots">${dots}</g>`)}</div>`;
   }
   if (s.recent.length) h += `<h3>Poslední hry</h3><div class="recent">${s.recent.map(r => `<div class="rg"><span>${new Date(r.date).toLocaleDateString('cs-CZ')} ${esc(r.title)}</span><span>${r.players.length > 1 ? (r.won ? 'výhra' : 'prohra') : ''} ${r.s.tDarts ? 'Ø ' + (r.s.points / r.s.tDarts * 3).toFixed(1) : r.s.score != null ? r.s.score : ''}</span></div>`).join('')}</div>`;
+  h += `<h3>Sdílení</h3><div class="row"><button class="btn" data-act="sharestats">${I.share}<span>Sdílet statistiky</span></button><button class="btn" data-act="sharedata">${I.share}<span>Poslat data</span></button></div>
+    <label class="btn small imp">Načíst data od kamaráda<input type="file" id="impfile" accept=".json,application/json" hidden></label>
+    <p class="help small">„Sdílet statistiky“ pošle obrázek. „Poslat data“ pošle soubor, který si kamarád načte do své aplikace – uvidí tvoje statistiky a vaše společné bilance. Komu, vybereš v nabídce sdílení.</p>`;
   h += `<button class="btn danger small" data-act="delplayer">Smazat statistiky hráče ${esc(statsPlayer)}</button></div>`;
   app.innerHTML = h;
 }
+
+// obrázek výsledku dohrané hry
+function gameCard(g) {
+  const S = summarize(g);
+  const rows = g.players.map((p, i) => {
+    const s = S[p.name] || {}, col = (profileByName(p.name) || {}).color;
+    const r = { name: p.name, color: col, win: g.winner === i };
+    if (g.type === 'x01') {
+      r.value = s.tDarts ? (s.points / s.tDarts * 3).toFixed(1) : '–'; r.label = 'průměr';
+      r.detail = [s.legsWon ? `legy ${s.legsWon}` : '', s.hiCo ? `zavření ${s.hiCo}` : '', s.t180 ? `180× ${s.t180}` : '', s.hiTurn ? `max ${s.hiTurn}` : ''].filter(Boolean).join(' · ');
+    } else if (g.type === 'cricket') {
+      r.value = s.rounds ? (s.marks / s.rounds).toFixed(2) : '–'; r.label = 'MPR';
+      r.detail = `${s.marks || 0} zásahů · ${s.darts} šipek`;
+    } else {
+      r.value = s.score != null ? s.score + (s.pct ? ' %' : '') : ''; r.detail = `${s.darts} šipek`;
+    }
+    return r;
+  });
+  return resultCard(gameName(g), rows);
+}
+function shareErr(e) { toast('Sdílení se nepovedlo'); console.warn(e); }
+const fileSafe = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '_');
 
 // srovnání dvou hráčů: bilance vzájemných her a v čem je kdo lepší
 function renderCompare(h, since, per) {
@@ -954,6 +981,27 @@ function renderSettings() {
 // ---------- akce ----------
 const actions = {
   go: el => go(el.dataset.to),
+  sharegame: () => {
+    if (!game) return;
+    const w = game.winner != null ? game.players[game.winner].name : null;
+    shareCanvas(gameCard(game), 'sipky_vysledek.png', `${gameName(game)}${w ? ' – vyhrál(a) ' + w : ''}`).catch(shareErr);
+  },
+  sharestats: () => {
+    const per = PERIODS.find(p => p[0] === statsPeriod) || PERIODS[3], since = per[2] ? Date.now() - per[2] * 864e5 : 0;
+    const s = playerStats(statsPlayer, since), x = s.x01, R = playerRecords(statsPlayer);
+    const pct = (a, b) => b ? Math.round(a / b * 100) + ' %' : '–';
+    const tiles = [['Her', s.games], ['Výher', s.mp ? `${s.wins} (${pct(s.wins, s.mp)})` : s.wins], ['Průměr', avgOf(x) ? avgOf(x).toFixed(1) : '–'],
+      ['Prvních 9', x.f9d ? (x.f9p / x.f9d * 3).toFixed(1) : '–'], ['Zavírání', pct(x.coHit, x.coAtt)], ['Doubly', s.dbl != null ? Math.round(s.dbl) + ' %' : '–'],
+      ['100+', x.t100], ['140+', x.t140], ['180', x.t180]];
+    const rec = [['Nejlepší průměr', 'bestAvg', v => v.toFixed(1)], ['Nejvyšší nához', 'hiTurn', v => v], ['Nejvyšší zavření', 'hiCo', v => v],
+      ['Nejkratší leg', 'bestLeg', v => v + ' š.'], ['180 v zápase', 'most180', v => v], ['Výher v řadě', 'streak', v => v]].filter(r => R[r[1]]).map(([l, k, f]) => [l, f(R[k].v)]);
+    const c = statsCard(statsPlayer, (profileByName(statsPlayer) || {}).color, per[1].toLowerCase(), tiles, rec);
+    shareCanvas(c, `sipky_${fileSafe(statsPlayer)}.png`, `Moje šipky – ${statsPlayer}`).catch(shareErr);
+  },
+  sharedata: () => {
+    const d = exportPlayer(statsPlayer);
+    shareJSON(d, `sipky_data_${fileSafe(statsPlayer)}.json`, `Data ze Šipek – ${statsPlayer} (${d.records.length} her). Otevři Šipky → Statistiky → Načíst data od kamaráda.`).catch(shareErr);
+  },
   profnew: () => {
     const r = addProfile(document.getElementById('newpname').value);
     if (r.err) return toast(r.err);
@@ -1077,6 +1125,16 @@ document.addEventListener('click', e => {
   if (!el || el.disabled) return;
   const f = actions[el.dataset.act];
   if (f) { e.preventDefault(); f(el); }
+});
+document.addEventListener('change', e => {
+  if (e.target.id !== 'impfile' || !e.target.files[0]) return;
+  e.target.files[0].text().then(t => {
+    let r; try { r = importData(JSON.parse(t)); } catch { r = { err: 'Soubor nejde přečíst' }; }
+    if (r.err) return toast(r.err);
+    toast(r.added ? `Načteno ${r.added} her${r.player ? ' hráče ' + r.player : ''}` : 'Nic nového, všechny hry už tu jsou');
+    if (r.player) statsPlayer = r.player;
+    renderStats();
+  });
 });
 document.addEventListener('input', e => {
   if (e.target.classList.contains('pname')) { setup.players[+e.target.dataset.pi] = e.target.value; LS.set('sipky.setup', setup); }

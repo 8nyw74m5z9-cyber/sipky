@@ -36,3 +36,8 @@ splnění aplikace ohlásí po hře. Jméno profilu = jméno hráče ve hře.
 Nová hra → **Přidat z profilů** (statistiky se sbírají dlouhodobě) nebo **Přidat hosta**; z hosta jde založit profil tlačítkem „+ profil“.
 Statistiky → vybrat hráče a **Období** (týden, měsíc, rok, vše). Dole rekordy, vývoj po měsících a **Bilance se soupeři** –
 ťuknutím na soupeře srovnání, v čem je kdo lepší.
+
+## Sdílení s kamarádem
+- Po dohrané hře **Sdílet** – pošle obrázek výsledku; komu, vybereš v nabídce sdílení (WhatsApp, Zprávy, AirDrop…).
+- **Statistiky → Sdílet statistiky** (nebo ikona vpravo nahoře) – obrázek přehledu a rekordů za zvolené období.
+- **Statistiky → Poslat data** – pošle soubor s tvými hrami. Kamarád ho uloží (Uložit do Souborů), v Šipkách otevře **Statistiky → Načíst data od kamaráda** a vybere ho. Uvidí tvoje statistiky a vaše společné bilance; když pošleš data znovu, přidají se jen nové hry.
