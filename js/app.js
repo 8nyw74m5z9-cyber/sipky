@@ -399,7 +399,7 @@ function renderGame() {
       <div class="side">
         <div class="panel">
           <div class="who"><span class="lbl">Hází</span><b>${esc(p.name)}</b>${editSlot != null ? '<span class="editing">Oprava hodu ' + (editSlot + 1) + ' – klepni na terč nebo na klávesnici</span>' : ''}</div>
-          <div class="turnbar">${slots}<div class="ttotal ${busted ? 'bust' : ''}">${busted ? 'PŘES' : total}</div></div>
+          <div class="turnbar">${slots}<div class="ttotal ${busted ? 'bust' : ''}">${busted ? 'PŘES' : g.type === 'cricket' ? `${p.tm || 0}<small>mk</small>` : total}</div></div>
           ${hn ? `<div class="hint">${esc(hn)}</div>` : ''}
           <div class="actions">
             <button class="btn" data-act="undo">${I.undo}<span>Zpět</span></button>
@@ -749,4 +749,74 @@ document.addEventListener('input', e => {
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 window.__sipky = { get game() { return game; }, get cam() { return cam; }, get sim() { return simWorld; }, actions };
-render();
+
+// ---------- ukázkový režim pro náhledy (?demo=home|game|cricket|menu|stats|calib|win) ----------
+function demoThrow(aim, sigma, rnd) {
+  const g = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+  return makeDart(aim[0] + g() * sigma, aim[1] + g() * sigma, 'cam');
+}
+function aimFor(label) {
+  if (!label) return regionCenter(20, 3);
+  if (label === 'Bull') return [0, 0];
+  if (label === '25') return regionCenter(25, 1);
+  const m = label[0] === 'T' ? 3 : label[0] === 'D' ? 2 : 1;
+  return regionCenter(parseInt(m === 1 ? label : label.slice(1)), m);
+}
+function demoX01(rnd, names, skill) {
+  const g = newGame('x01', names, { start: 501 });
+  let guard = 0;
+  while (!g.over && guard++ < 400) {
+    const p = g.players[g.cur];
+    const h = hint(g).replace('Zavření: ', '');
+    const first = h ? h.split(' ')[0] : null;
+    addDart(g, demoThrow(aimFor(p.score <= 170 ? first : 'T20'), skill[g.cur], rnd));
+    if (g.turnDone || g.legOver) nextTurn(g);
+  }
+  return g;
+}
+function runDemo(kind) {
+  settings.voice = false; settings.sound = false; settings.useCam = false;
+  let seed = 11; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 9; i++) { const g = demoX01(rnd, ['Robert', 'Pepa'], [16 + i % 3, 19]); saveGame(g); }
+  for (let i = 0; i < 3; i++) {
+    const g = newGame('doubles', ['Robert']); let k = 0;
+    while (!g.over && k++ < 300) { const p = g.players[0]; const n = p.pos < 20 ? p.pos + 1 : 25; addDart(g, demoThrow(n === 25 ? [0, 0] : regionCenter(n, 2), 14, rnd)); if (g.turnDone) nextTurn(g); }
+    saveGame(g);
+  }
+  setup = { type: 'x01', players: ['Robert', 'Pepa'], optsByType: { x01: { start: 501 } } };
+  if (kind === 'game' || kind === 'menu' || kind === 'win') {
+    game = newGame('x01', ['Robert', 'Pepa'], { start: 501 });
+    const seq = [[20, 3], [20, 1], [20, 3], [20, 1], [1, 1], [19, 3], [20, 3], [20, 3], [5, 1], [19, 3], [19, 1], [3, 1], [20, 3], [19, 3]];
+    for (const [n, m] of seq) {
+      const [x, y] = regionCenter(n, m);
+      addDart(game, { seg: n, mult: m, x: x + (rnd() - .5) * 8, y: y + (rnd() - .5) * 4, src: 'cam' });
+      if (game.turnDone && !game.over) nextTurn(game);
+    }
+    if (kind === 'win') {
+      for (let k = 0; k < 40 && !game.over; k++) {
+        const pl = game.players[game.cur];
+        const h = hint(game).replace('Zavření: ', '');
+        const aim = game.cur === 0 ? aimFor(pl.score <= 170 && h ? h.split(' ')[0] : 'T20') : regionCenter(20, 1);
+        const d = makeDart(aim[0], aim[1], 'cam');
+        addDart(game, d);
+        if ((game.turnDone || game.legOver) && !game.over) nextTurn(game);
+      }
+    }
+    if (game.over && !game.saved) { saveGame(game); game.saved = true; }
+    screen = 'game'; renderGame();
+    if (kind === 'menu') renderMenu();
+    return;
+  }
+  if (kind === 'cricket') {
+    game = newGame('cricket', ['Robert', 'Pepa', 'Jirka']);
+    const seq = [[20, 3], [20, 1], [19, 2], [20, 2], [18, 3], [1, 1], [19, 1], [17, 3], [25, 1], [20, 1], [16, 1], [3, 1], [19, 3], [18, 1], [15, 2], [20, 3], [17, 1]];
+    for (const [n, m] of seq) { const [x, y] = regionCenter(n, m); addDart(game, { seg: n, mult: m, x, y, src: 'cam' }); if (game.turnDone) nextTurn(game); }
+    screen = 'game'; renderGame(); return;
+  }
+  if (kind === 'stats') { statsPlayer = 'Robert'; screen = 'stats'; render(); return; }
+  if (kind === 'setup') { screen = 'setup'; render(); return; }
+  if (kind === 'calib') { settings.source = 'sim'; screen = 'calib'; render(); setTimeout(() => { actions.calsim(); simWorld && simWorld.throwRandom(); }, 600); return; }
+  screen = 'home'; render();
+}
+const demoKind = new URLSearchParams(location.search).get('demo');
+if (demoKind) { document.body.classList.add('demo'); runDemo(demoKind); } else render();

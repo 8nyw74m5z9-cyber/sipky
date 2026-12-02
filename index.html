@@ -17,6 +17,13 @@
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+<script>
+// ukázkový režim (?demo=...): data jen v paměti, nic se neuloží
+if (/[?&]demo=/.test(location.search)) {
+  const m = {};
+  Object.defineProperty(window, 'localStorage', { value: { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; }, clear: () => { for (const k in m) delete m[k]; } } });
+}
+</script>
 <div id="app"></div>
 <div id="toast"></div>
 <script type="module" src="js/app.js"></script>

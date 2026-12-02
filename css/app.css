@@ -152,11 +152,11 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 .overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .06); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 18px; animation: fade .2s ease; }
 .dlg { border-radius: 30px; padding: 20px; width: min(420px, 100%); display: grid; gap: 10px; max-height: 88vh; overflow: auto;
   background: linear-gradient(160deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .04) 45%, rgba(255, 255, 255, .02)), rgba(20, 22, 26, .12);
-  -webkit-backdrop-filter: blur(1.5px) saturate(160%); backdrop-filter: blur(1.5px) saturate(160%);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 0 0 1px rgba(255, 255, 255, .12), 0 30px 60px rgba(0, 0, 0, .35);
   animation: pop .28s cubic-bezier(.2, .9, .3, 1.15); }
 .dlg h2 { text-align: center; text-shadow: 0 1px 8px rgba(0, 0, 0, .6); }
-.dlg .btn { background: linear-gradient(160deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, .05) 45%), rgba(24, 26, 30, .34); -webkit-backdrop-filter: blur(9px) saturate(170%); backdrop-filter: blur(9px) saturate(170%); text-shadow: 0 1px 6px rgba(0, 0, 0, .7); }
+.dlg .btn { background: linear-gradient(160deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, .05) 45%), rgba(24, 26, 30, .42); -webkit-backdrop-filter: blur(10px) saturate(170%); backdrop-filter: blur(9px) saturate(170%); text-shadow: 0 1px 6px rgba(0, 0, 0, .7); }
 .dlg .btn.danger { color: #ff9d96; }
 .dlg .btn.primary { background: linear-gradient(160deg, rgba(120, 255, 160, .5), rgba(30, 160, 80, .5)); }
 .dlg .sc td, .dlg .sc th { text-shadow: 0 1px 6px rgba(0, 0, 0, .7); }
@@ -192,3 +192,11 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
   .boardwrap .board { width: min(calc(100dvh - 76px), 55vw); }
   .side { flex: 1; min-width: 0; overflow-y: auto; padding-top: 4px; }
 }
+.demo *, .demo *::before { animation: none !important; transition: none !important; }
+
+/* sklo uvnitř skla nemá co rozmazat – jen tónování */
+.panel .btn, .panel .slot, .panel .keypad button { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.ttotal small { font-size: 13px; color: var(--mut); margin-left: 4px; font-weight: 700; }
+.dc { grid-template-columns: 34px minmax(0, 1fr) 74px; gap: 6px; padding: 8px; }
+.dc .bar { min-width: 0; }
+.dc span { white-space: nowrap; text-align: right; }
