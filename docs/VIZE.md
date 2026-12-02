@@ -16,6 +16,7 @@ Jen pro autora (Robert), ne do App Store.
 | Oprava | Ruční oprava hodu klepnutím na terč (návrh Clauda, plyne z přesnosti 1 kamery). |
 | Vzhled (2. 12.) | **Nesmí vypadat jako „AI slop“.** Styl **Apple Liquid Glass**: průsvitné skleněné panely, pod menu musí být **opravdu vidět terč**. |
 | Sklo jako kapka (2. 12.) | Dlaždice **průhlednější**, obraz terče pod ní **lehce zkroucený jako pod kapkou vody** (okraje lámou, střed zvětšuje). Výsledný vzor (2. 12.): **tlačítko kamery na zamčené obrazovce iOS** – čistý ostrý střed, lom jen v úzkém okraji, světlá hrana nahoře vlevo a dole vpravo. Řeší `js/lens.js` (Safari neumí zkreslení backdrop-filterem). |
+| Terč plastičtější (2. 12.) | Víc 3D: dráty s měkkým i kontaktním stínem a odleskem, čelo zapuštěné pod prstenec s čísly, ražená čísla, silnější zkosení obruče a stín terče na pozadí. |
 | Terč (2. 12.) | Trochu **3D** a ať vypadá jako **skutečný sisalový terč** (struktura vláken, kovové dráty, stín). |
 | Písmo (2. 12.) | Původní písmo „nic moc“ → SF Pro / SF Rounded na iPhonu (záložní Inter), čísla zaoblená tabulková. Žádná emoji, vlastní čárové ikony. |
 

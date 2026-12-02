@@ -160,21 +160,34 @@ export function renderBoardTexture(N = 1200) {
   ctx.save();
   ctx.beginPath(); ctx.arc(0, 0, 228, 0, Math.PI * 2); ctx.clip();
   const light = ctx.createLinearGradient(-200, -220, 200, 220);
-  light.addColorStop(0, 'rgba(255,248,230,0.13)'); light.addColorStop(0.5, 'rgba(0,0,0,0)'); light.addColorStop(1, 'rgba(0,0,0,0.28)');
+  light.addColorStop(0, 'rgba(255,248,230,0.2)'); light.addColorStop(0.5, 'rgba(0,0,0,0)'); light.addColorStop(1, 'rgba(0,0,0,0.36)');
   ctx.fillStyle = light; ctx.fillRect(-230, -230, 460, 460);
-  const edge = ctx.createRadialGradient(0, 0, 150, 0, 0, 172);
-  edge.addColorStop(0, 'rgba(0,0,0,0)'); edge.addColorStop(1, 'rgba(0,0,0,0.38)');
+  // čelo mírně vypouklé: světlejší střed, tmavnoucí k okraji
+  const dome = ctx.createRadialGradient(-30, -36, 10, 0, 0, 175);
+  dome.addColorStop(0, 'rgba(255,250,235,0.12)'); dome.addColorStop(0.6, 'rgba(0,0,0,0)'); dome.addColorStop(1, 'rgba(0,0,0,0.22)');
+  ctx.fillStyle = dome; ctx.beginPath(); ctx.arc(0, 0, 171, 0, Math.PI * 2); ctx.fill();
+  const edge = ctx.createRadialGradient(0, 0, 140, 0, 0, 172);
+  edge.addColorStop(0, 'rgba(0,0,0,0)'); edge.addColorStop(1, 'rgba(0,0,0,0.45)');
   ctx.fillStyle = edge; ctx.beginPath(); ctx.arc(0, 0, 171, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.arc(0, 0, 171, 0, Math.PI * 2); ctx.clip();
+  ctx.shadowColor = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = 9 * k; ctx.shadowOffsetX = 3 * k; ctx.shadowOffsetY = 4.5 * k;
+  ctx.lineWidth = 20; ctx.strokeStyle = '#000'; ctx.beginPath(); ctx.arc(0, 0, 181, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+  // zvýšený prstenec s čísly: hrana u sisalu chytá světlo dole vpravo, nahoře vlevo je ve stínu
+  const lip = ctx.createLinearGradient(-172, -172, 172, 172);
+  lip.addColorStop(0, 'rgba(0,0,0,0.5)'); lip.addColorStop(0.5, 'rgba(255,255,255,0.05)'); lip.addColorStop(1, 'rgba(255,255,255,0.28)');
+  ctx.strokeStyle = lip; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(0, 0, 172, 0, Math.PI * 2); ctx.stroke();
   ctx.restore();
 
   // kovová pavučina: stín, kov, odlesk
   const wires = (pass) => {
-    const w = pass === 'shadow' ? 1.6 : pass === 'metal' ? 1.05 : 0.38;
+    const w = pass === 'soft' ? 3.2 : pass === 'shadow' ? 1.7 : pass === 'metal' ? 1.3 : 0.45;
     ctx.lineWidth = w; ctx.lineCap = 'round';
     ctx.save();
-    if (pass === 'shadow') { ctx.translate(0.9, 1.3); ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.filter = 'blur(0.8px)'; }
+    if (pass === 'soft') { ctx.translate(2.2, 3); ctx.strokeStyle = 'rgba(0,0,0,0.38)'; ctx.filter = `blur(${2.2 * k}px)`; }
+    else if (pass === 'shadow') { ctx.translate(0.8, 1.1); ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.filter = `blur(${0.6 * k}px)`; }
     else if (pass === 'metal') { const g = ctx.createLinearGradient(-170, -170, 170, 170); g.addColorStop(0, '#f1f3f5'); g.addColorStop(0.5, '#b4bac1'); g.addColorStop(1, '#7d848c'); ctx.strokeStyle = g; }
-    else { ctx.translate(-0.25, -0.3); ctx.strokeStyle = 'rgba(255,255,255,0.75)'; }
+    else { ctx.translate(-0.3, -0.36); ctx.strokeStyle = 'rgba(255,255,255,0.9)'; }
     for (const r of [R.bullIn, R.bullOut, R.trebIn, R.trebOut, R.dblIn, R.dblOut]) { ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke(); }
     for (let i = 0; i < 20; i++) {
       const [x1, y1] = pointAt(R.bullOut, i * 18 + 9), [x2, y2] = pointAt(R.dblOut + 6, i * 18 + 9);
@@ -182,7 +195,7 @@ export function renderBoardTexture(N = 1200) {
     }
     ctx.restore();
   };
-  wires('shadow'); wires('metal'); wires('hi');
+  wires('soft'); wires('shadow'); wires('metal'); wires('hi');
 
   // čísla – kovový drát
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -190,7 +203,8 @@ export function renderBoardTexture(N = 1200) {
   for (let i = 0; i < 20; i++) {
     const [nx, ny] = pointAt(198, i * 18);
     ctx.save(); ctx.translate(nx, ny);
-    ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillText(String(ORDER[i]), 1, 1.6);
+    ctx.save(); ctx.filter = `blur(${1.2 * k}px)`; ctx.fillStyle = 'rgba(0,0,0,0.85)'; ctx.fillText(String(ORDER[i]), 1.8, 2.6); ctx.restore();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillText(String(ORDER[i]), -0.5, -0.6);
     const g = ctx.createLinearGradient(0, -11, 0, 11); g.addColorStop(0, '#ffffff'); g.addColorStop(0.55, '#c3c8ce'); g.addColorStop(1, '#8a9097');
     ctx.fillStyle = g; ctx.fillText(String(ORDER[i]), 0, 0);
     ctx.restore();
@@ -198,7 +212,11 @@ export function renderBoardTexture(N = 1200) {
   // obruč – zkosená hrana
   const rim = ctx.createLinearGradient(-228, -228, 228, 228);
   rim.addColorStop(0, 'rgba(255,255,255,0.22)'); rim.addColorStop(0.5, 'rgba(255,255,255,0.03)'); rim.addColorStop(1, 'rgba(0,0,0,0.6)');
-  ctx.strokeStyle = rim; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(0, 0, 226.2, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = rim; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(0, 0, 225.5, 0, Math.PI * 2); ctx.stroke();
+  const rim2 = ctx.createLinearGradient(-228, -228, 228, 228);
+  rim2.addColorStop(0, 'rgba(255,255,255,0.35)'); rim2.addColorStop(0.45, 'rgba(255,255,255,0)'); rim2.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.strokeStyle = rim2; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, 227.3, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(0, 0, 222.6, 0, Math.PI * 2); ctx.stroke();
   ctx.restore();
   return c;
 }
