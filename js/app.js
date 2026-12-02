@@ -7,7 +7,7 @@ import { saveGame, knownPlayers, playerStats, removeRecord, loadHistory, deleteP
 import { Link } from './net.js';
 import { SimWorld, SimCamera } from './sim.js';
 import { applyLens } from './lens.js';
-import { autoCalibrate, grabForAutocal } from './autocal.js';
+import { autoCalibrateSource } from './autocal.js';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -527,7 +527,7 @@ function renderMenu() {
 }
 
 // ---------- kalibrace ----------
-let calLoop = null, drag = -1, devices = [];
+let calLoop = null, drag = -1, devices = [], calView = 1;
 function stopCalibLoop() { if (calLoop) cancelAnimationFrame(calLoop); calLoop = null; }
 
 async function renderCalib() {
@@ -577,11 +577,18 @@ let calAutoTried = false;
 function setupZoom() {
   const zr = document.getElementById('zoomrow');
   if (!zr) return;
+  // přiblížení náhledu: kolem bullu, aby šly body přesně nastavit i u vzdáleného terče
+  const pv = document.createElement('div'); pv.className = 'opt';
+  pv.innerHTML = `<span>Zoom náhledu <b id="pzv">${calView.toFixed(1)}×</b></span><input type="range" id="pzoom" min="1" max="5" step="0.25" value="${calView}">`;
+  zr.after(pv);
+  const pin = pv.querySelector('input');
+  pin.oninput = () => { calView = +pin.value; document.getElementById('pzv').textContent = calView.toFixed(1) + '×'; };
   if (settings.source !== 'camera') { zr.remove(); return; }
   const z = cam && cam.zoomInfo();
-  if (!z) { zr.innerHTML = '<span>Zoom</span><small class="zhint">Tahle kamera zoom v prohlížeči neumí – zkus v „Kamera“ vybrat teleobjektiv.</small>'; return; }
+  // Safari na iPhonu optický zoom webu nedává – zbývá vysoké rozlišení a zoom náhledu
+  if (!z) { zr.remove(); return; }
   const max = Math.min(z.max, 10), val = Math.min(max, Math.max(z.min, settings.zoom || z.cur));
-  zr.innerHTML = `<span>Zoom <b id="zoomv">${val.toFixed(1)}×</b></span><input type="range" id="zoom" min="${z.min}" max="${max}" step="${z.step}" value="${val}">`;
+  zr.innerHTML = `<span>Zoom kamery <b id="zoomv">${val.toFixed(1)}×</b></span><input type="range" id="zoom" min="${z.min}" max="${max}" step="${z.step}" value="${val}">`;
   const inp = zr.querySelector('input');
   inp.oninput = () => { document.getElementById('zoomv').textContent = (+inp.value).toFixed(1) + '×'; cam.setZoom(+inp.value); };
   inp.onchange = () => {
@@ -603,7 +610,8 @@ function updateCalibStatus() {
   const parts = [];
   if (cam && cam.ready && cam.running) parts.push(`Detekce běží (${cam.fps} sn/s)`);
   else if (cal && cal.fresh) parts.push('Nastav body a ulož kalibraci');
-  if (cam && cam.camInfo) parts.push(`kamera ~${Math.round(Math.hypot(...cam.camInfo.C) / 10)} cm od terče`);
+  if (cam && cam.srcW && settings.source === 'camera') parts.push(`${esc(cam.label || 'kamera')} ${cam.srcW}×${cam.srcH}`);
+  if (cam && cam.camInfo) parts.push(`~${Math.round(Math.hypot(...cam.camInfo.C) / 10)} cm od terče`);
   if (lastCamText) parts.push(`poslední: <b>${esc(lastCamText)}</b>`);
   el.innerHTML = parts.join(' · ');
   const ri = document.querySelector('.rinfo'); if (ri) ri.textContent = remoteInfo;
@@ -616,10 +624,18 @@ function setupCalCanvas() {
   const W = cam.srcW, H = cam.srcH;
   const fit = () => { const w = c.parentElement.clientWidth; c.width = Math.round(w * devicePixelRatio); c.height = Math.round(c.width * H / W); c.style.height = (w * H / W) + 'px'; };
   fit();
-  const toSrc = ev => { const r = c.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H]; };
+  // výřez náhledu (zoom kolem bullu); při tažení bodu zůstává stát
+  let vx = 0, vy = 0, vw = W, vh = H;
+  const view = () => {
+    vw = W / calView; vh = H / calView;
+    const [bx, by] = cal.pts[4] || [0.5, 0.5];
+    vx = Math.min(W - vw, Math.max(0, bx * W - vw / 2)); vy = Math.min(H - vh, Math.max(0, by * H - vh / 2));
+  };
+  view();
+  const toSrc = ev => { const r = c.getBoundingClientRect(); return [vx + (ev.clientX - r.left) / r.width * vw, vy + (ev.clientY - r.top) / r.height * vh]; };
   let dragOff = [0, 0];
   c.onpointerdown = ev => {
-    const p = toSrc(ev), r = c.getBoundingClientRect(), tol = 34 / r.width * W;
+    const p = toSrc(ev), r = c.getBoundingClientRect(), tol = 34 / r.width * vw;
     let best = -1, bd = Infinity;
     cal.pts.forEach(([nx, ny], i) => { const d = Math.hypot(nx * W - p[0], ny * H - p[1]); if (d < bd) { bd = d; best = i; } });
     if (bd < tol) { drag = best; dragOff = [cal.pts[best][0] * W - p[0], cal.pts[best][1] * H - p[1]]; c.setPointerCapture(ev.pointerId); ev.preventDefault(); }
@@ -635,34 +651,35 @@ function setupCalCanvas() {
   const draw = () => {
     if (!document.body.contains(c)) { calLoop = null; return; }
     if (sim && !cam.running) sim.render();
-    const s = c.width / W;
-    ctx.drawImage(cam.source, 0, 0, c.width, c.height);
+    if (drag < 0) view();
+    const s = c.width / vw, X = u => (u - vx) * s, Y = v => (v - vy) * s;
+    ctx.drawImage(cam.source, vx, vy, vw, vh, 0, 0, c.width, c.height);
     const img = cal.pts.map(([nx, ny]) => [nx * W, ny * H]);
     const Hb = solveH(CAL_POINTS.map(p => p.b), img);
     if (Hb) {
       ctx.strokeStyle = 'rgba(255,230,0,0.85)'; ctx.lineWidth = Math.max(1, 1.2 * devicePixelRatio);
       for (const r of [R.bullIn, R.bullOut, R.trebIn, R.trebOut, R.dblIn, R.dblOut]) {
         ctx.beginPath();
-        for (let a = 0; a <= 360; a += 4) { const [u, v] = apply(Hb, ...pointAt(r, a)); a ? ctx.lineTo(u * s, v * s) : ctx.moveTo(u * s, v * s); }
+        for (let a = 0; a <= 360; a += 4) { const [u, v] = apply(Hb, ...pointAt(r, a)); a ? ctx.lineTo(X(u), Y(v)) : ctx.moveTo(X(u), Y(v)); }
         ctx.stroke();
       }
       for (let i = 0; i < 20; i++) {
         const [u1, v1] = apply(Hb, ...pointAt(R.bullOut, i * 18 + 9)), [u2, v2] = apply(Hb, ...pointAt(R.dblOut, i * 18 + 9));
-        ctx.beginPath(); ctx.moveTo(u1 * s, v1 * s); ctx.lineTo(u2 * s, v2 * s); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(X(u1), Y(v1)); ctx.lineTo(X(u2), Y(v2)); ctx.stroke();
       }
       ctx.fillStyle = 'rgba(255,230,0,0.9)'; ctx.font = `${12 * devicePixelRatio}px sans-serif`; ctx.textAlign = 'center';
-      for (let i = 0; i < 20; i++) { const [u, v] = apply(Hb, ...pointAt(190, i * 18)); ctx.fillText(String(ORDER[i]), u * s, v * s + 4 * devicePixelRatio); }
+      for (let i = 0; i < 20; i++) { const [u, v] = apply(Hb, ...pointAt(190, i * 18)); ctx.fillText(String(ORDER[i]), X(u), Y(v) + 4 * devicePixelRatio); }
       // detekce
       const now = Date.now();
       for (const d of detections) {
         if (now - d.t > 15000) continue;
         const [u, v] = apply(Hb, d.tip[0], d.tip[1]);
         ctx.strokeStyle = '#00e5ff'; ctx.lineWidth = 2 * devicePixelRatio;
-        ctx.beginPath(); ctx.arc(u * s, v * s, 7 * devicePixelRatio, 0, 7); ctx.stroke();
+        ctx.beginPath(); ctx.arc(X(u), Y(v), 7 * devicePixelRatio, 0, 7); ctx.stroke();
       }
     }
     cal.pts.forEach(([nx, ny], i) => {
-      const x = nx * W * s, y = ny * H * s, rr = 9 * devicePixelRatio;
+      const x = X(nx * W), y = Y(ny * H), rr = 9 * devicePixelRatio;
       ctx.fillStyle = i === drag ? 'rgba(255,60,60,0.5)' : 'rgba(0,200,255,0.35)';
       ctx.strokeStyle = i === drag ? '#ff3c3c' : '#00c8ff'; ctx.lineWidth = 2 * devicePixelRatio;
       ctx.beginPath(); ctx.arc(x, y, rr, 0, 7); ctx.fill(); ctx.stroke();
@@ -673,7 +690,7 @@ function setupCalCanvas() {
     // lupa
     if (drag >= 0) {
       const [nx, ny] = cal.pts[drag], L = 70 * devicePixelRatio, Z = 4;
-      const lx = nx * W * s < c.width / 2 ? c.width - L - 8 : L + 8, ly = L + 8;
+      const lx = X(nx * W) < c.width / 2 ? c.width - L - 8 : L + 8, ly = L + 8;
       ctx.save(); ctx.beginPath(); ctx.arc(lx, ly, L, 0, 7); ctx.clip();
       const sw = (2 * L / s) / Z;
       ctx.drawImage(cam.source, nx * W - sw / 2, ny * H - sw / 2, sw, sw, lx - L, ly - L, 2 * L, 2 * L);
@@ -814,7 +831,7 @@ const actions = {
   calauto: quiet => {
     if (!cam || !cam.source) { toast('Kamera neběží'); return; }
     if (sim && !cam.running) sim.render();
-    const r = autoCalibrate(grabForAutocal(cam.source));
+    const r = autoCalibrateSource(cam.source);
     if (r.ok) {
       cal.pts = r.pts; delete cal.fresh; applyCal(); updateCalibStatus();
       if (role === 'camera') sendCamStatus();

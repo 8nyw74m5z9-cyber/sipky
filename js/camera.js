@@ -36,8 +36,9 @@ export class CameraUnit {
     this.stopVideo();
     const constraints = {
       audio: false,
-      video: deviceId ? { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
-        : { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      // co nejvyšší rozlišení: vzdálený terč má pak pořád dost bodů (detekce si terč stejně vyřízne)
+      video: deviceId ? { deviceId: { exact: deviceId }, width: { ideal: 3840 }, height: { ideal: 2160 } }
+        : { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } },
     };
     const stream = await navigator.mediaDevices.getUserMedia(constraints);
     const v = document.createElement('video');
@@ -46,6 +47,7 @@ export class CameraUnit {
     await v.play();
     await new Promise(r => { if (v.videoWidth) r(); else v.onloadedmetadata = () => r(); });
     this.stream = stream; this.source = v; this.preGrab = null;
+    this.label = (stream.getVideoTracks()[0] || {}).label || '';
     this.reconfigure();
     return v;
   }

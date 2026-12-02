@@ -311,12 +311,30 @@ function tryBlob(blob, cls, lum, W, H) {
 }
 
 // snímek z videa nebo canvasu zmenšený pro hledání
-export function grabForAutocal(source, maxDim = 960) {
-  const w = source.videoWidth || source.width, h = source.videoHeight || source.height;
-  const s = Math.min(1, maxDim / Math.max(w, h));
+export function grabForAutocal(source, maxDim = 960, crop = null) {
+  const sw = source.videoWidth || source.width, sh = source.videoHeight || source.height;
+  const r = crop || { x: 0, y: 0, w: sw, h: sh };
+  const s = Math.min(1, maxDim / Math.max(r.w, r.h));
   const c = document.createElement('canvas');
-  c.width = Math.round(w * s); c.height = Math.round(h * s);
+  c.width = Math.round(r.w * s); c.height = Math.round(r.h * s);
   const ctx = c.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(source, 0, 0, c.width, c.height);
+  ctx.drawImage(source, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height);
   return ctx.getImageData(0, 0, c.width, c.height);
+}
+
+// dvě kola: celý obraz zmenšený, pak (když je terč v obraze malý) výřez kolem něj v plném rozlišení
+export function autoCalibrateSource(source) {
+  const sw = source.videoWidth || source.width, sh = source.videoHeight || source.height;
+  const r1 = autoCalibrate(grabForAutocal(source));
+  if (!r1.pts) return r1;
+  const px = r1.pts.map(([x, y]) => [x * sw, y * sh]);
+  const [bx, by] = px[4], rad = Math.max(...px.slice(0, 4).map(([x, y]) => Math.hypot(x - bx, y - by)));
+  if (2.8 * rad > 0.75 * Math.max(sw, sh) || Math.max(sw, sh) <= 960) return r1;
+  const half = rad * 1.45;
+  const x0 = Math.max(0, Math.floor(bx - half)), y0 = Math.max(0, Math.floor(by - half));
+  const crop = { x: x0, y: y0, w: Math.min(sw, Math.ceil(bx + half)) - x0, h: Math.min(sh, Math.ceil(by + half)) - y0 };
+  const r2 = autoCalibrate(grabForAutocal(source, 960, crop));
+  if (!r2.ok || (r1.ok && r2.score < r1.score - 0.05)) return r1;
+  r2.pts = r2.pts.map(([x, y]) => [(crop.x + x * crop.w) / sw, (crop.y + y * crop.h) / sh]);
+  return r2;
 }
