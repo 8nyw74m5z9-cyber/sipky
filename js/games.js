@@ -265,7 +265,7 @@ const doubles = {
   ...atcBase,
   name: g => 'Doublové kolečko' + (g.opts.order === 'board' ? ' po terči' : g.opts.order === 'random' ? ' náhodně' : '') + (g.opts.limit ? ` (${g.opts.limit} šipky)` : ''),
   title: 'Doublové kolečko',
-  defaults: { mode: 'double', skip: false, bull: true, order: 'seq', limit: 0, rounds: 0 },
+  defaults: { mode: 'double', skip: false, bull: true, order: 'board', limit: 0, rounds: 0 },
   options: [
     { key: 'order', label: 'Pořadí', values: [['seq', '1 → 20'], ['board', 'Po terči'], ['random', 'Náhodně']] },
     { key: 'limit', label: 'Šipek na double', values: [[0, 'Dokud netrefím'], [3, '3'], [6, '6'], [9, '9']] },
