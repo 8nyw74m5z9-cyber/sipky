@@ -253,3 +253,4 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 /* Killer: životy */
 .killer td.lives { color: #ff6b6b; letter-spacing: 2px; font-size: 15px; } .killer td.lives .lost { color: rgba(255, 255, 255, .18); }
 .sc small.try { display: block; margin-top: 3px; font-size: 11px; color: var(--mut); font-weight: 600; }
+.hero .ver { display: block; color: var(--mut); font-size: 12px; margin-top: 4px; opacity: .7; }

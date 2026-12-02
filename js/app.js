@@ -8,6 +8,7 @@ import { Link } from './net.js';
 import { SimWorld, SimCamera } from './sim.js';
 import { applyLens } from './lens.js';
 import { autoCalibrateSource } from './autocal.js';
+const VERSION = '3. 12. – 2';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -299,7 +300,7 @@ function render() {
 function renderHome() {
   const calOk = cal && !cal.fresh;
   app.innerHTML = `<div class="home">
-    <div class="hero">${boardSVG()}<h1>Šipky</h1><p>Kamera počítá, ty házíš.</p></div>
+    <div class="hero">${boardSVG()}<h1>Šipky</h1><p>Kamera počítá, ty házíš.</p><small class="ver">verze ${VERSION}</small></div>
     <div class="menu">
       ${game && !game.over ? `<button class="btn primary" data-act="resume">${I.play}<span>Pokračovat · ${esc(gameName(game))}</span></button>` : ''}
       <button class="btn ${game && !game.over ? '' : 'primary'}" data-act="go" data-to="setup">${I.target}<span>Nová hra</span></button>
@@ -901,7 +902,7 @@ document.addEventListener('input', e => {
   if (e.target.classList.contains('pname')) { setup.players[+e.target.dataset.pi] = e.target.value; LS.set('sipky.setup', setup); }
 });
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => { });
 window.__sipky = { get game() { return game; }, get cam() { return cam; }, get sim() { return simWorld; }, actions };
 
 // ---------- ukázkový režim pro náhledy (?demo=home|game|cricket|menu|stats|calib|win) ----------
