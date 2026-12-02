@@ -232,3 +232,13 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 .scorecard .cricket th { padding-bottom: 4px; }
 .scorecard .round { margin-bottom: 2px; }
 .scorecard .cricket tr.mpr { display: none; } /* MPR je v konci hry a ve statistikách */
+/* kriket: sloupec hráče na řadě jako zaoblená dlaždice */
+.scorecard .cricket th.cur { background: rgba(255, 255, 255, .07); border-radius: 14px 14px 0 0; }
+.scorecard .cricket tr.pts td.cur, .scorecard .cricket tr:not(.pts) + tr.mpr td.cur { border-radius: 0 0 14px 14px; }
+.scorecard .cricket tr:not(.pts) + tr.mpr { display: table-row; }
+.scorecard .cricket td.cur, .scorecard .cricket th.cur { border-top-color: transparent; }
+
+/* čekání na vytažení šipek */
+.pullwait { margin-left: auto; align-self: center; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; color: #cfe9ff; background: rgba(120, 180, 255, .16); border: 1px solid rgba(120, 180, 255, .35); animation: pullpulse 1.6s ease-in-out infinite; }
+.pullwait.warn { color: #ffd9a0; background: rgba(255, 170, 60, .16); border-color: rgba(255, 170, 60, .4); }
+@keyframes pullpulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }

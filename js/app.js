@@ -126,8 +126,9 @@ const fusion = new Fusion((tip, evs) => {
 }, (ev) => {
   if (screen === 'calib') { lastCamText = ev.type === 'takeout' ? 'Šipky vytaženy' : 'Změna obrazu'; updateCalibStatus(); }
   if (screen !== 'game' || !game || game.over) return;
+  // další hráč až když kamera pozná, že jsou šipky vytažené (terč zase odpovídá prázdnému)
   if (ev.type === 'takeout' && (game.turn.length > 0 || game.turnDone || game.legOver)) doNext(true);
-  else if (ev.type === 'change' && (game.turnDone || game.legOver)) doNext(true);
+  else if (ev.type === 'change' && (game.turnDone || game.legOver)) { pullHint = true; renderGame(); }
 });
 setInterval(() => fusion.tick(), 150);
 
@@ -212,8 +213,10 @@ function registerDart(d, fromCam) {
   if (game.turnDone) say(announce(game, r));
   afterChange();
 }
+let pullHint = false; // kamera viděla změnu, ale v terči ještě něco zůstalo
 function doNext(auto) {
   if (!game || game.over) return;
+  pullHint = false;
   pushUndo();
   const was = game.turnDone || game.legOver;
   nextTurn(game);
@@ -463,7 +466,7 @@ function renderGame() {
       </div>
       <div class="side">
         <div class="panel">
-          <div class="who"><span class="lbl">Hází</span><b>${esc(p.name)}</b>${editSlot != null ? '<span class="editing">Oprava hodu ' + (editSlot + 1) + ' – klepni na terč nebo na klávesnici</span>' : ''}</div>
+          <div class="who"><span class="lbl">Hází</span><b>${esc(p.name)}</b>${(g.turnDone || g.legOver) && ((cam && cam.running) || fusion.sources.size) ? `<span class="pullwait${pullHint ? ' warn' : ''}">${pullHint ? 'V terči ještě něco zůstalo' : 'Vytáhni šipky'}</span>` : ''}${editSlot != null ? '<span class="editing">Oprava hodu ' + (editSlot + 1) + ' – klepni na terč nebo na klávesnici</span>' : ''}</div>
           <div class="turnbar">${slots}<div class="ttotal ${busted ? 'bust' : ''}">${busted ? 'PŘES' : g.type === 'cricket' ? `${p.tm || 0}<small>mk</small>` : total}</div></div>
           ${hn ? `<div class="hint">${esc(hn)}</div>` : ''}
           <div class="actions">

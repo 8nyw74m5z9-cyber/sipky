@@ -86,6 +86,28 @@ export class Detector {
     return null;
   }
 
+  // velikost největšího souvislého kusu v masce (8-okolí); maska se při tom vynuluje
+  biggestBlob(mask) {
+    const cw = this.cw, ch = mask.length / cw, stack = [];
+    let best = 0;
+    for (const i of this.roi) {
+      if (!mask[i]) continue;
+      mask[i] = 0; stack.push(i); let n = 0;
+      while (stack.length) {
+        const q = stack.pop(); n++;
+        const x = q % cw, y = (q / cw) | 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= cw || ny >= ch) continue;
+          const r = ny * cw + nx;
+          if (mask[r]) { mask[r] = 0; stack.push(r); }
+        }
+      }
+      if (n > best) best = n;
+    }
+    return best;
+  }
+
   diffMask(px, base, baseMean, m, T, out) {
     const o0 = m[0] - baseMean[0], o1 = m[1] - baseMean[1], o2 = m[2] - baseMean[2];
     out.fill(0);
@@ -161,7 +183,8 @@ export class Detector {
       if (removal) {
         if (hadMotion) {
           const ed = this.diffMask(px, e, em, m, T, tmp);
-          ev = { type: ed / this.roi.length < 0.012 ? 'takeout' : 'change' };
+          // vytaženo je jen tehdy, když proti prázdnému terči nezůstal žádný souvislý kus velikosti šipky
+          ev = { type: ed / this.roi.length < 0.012 && this.biggestBlob(tmp) < this.minArea ? 'takeout' : 'change' };
         }
       } else if (total < 0.15 * this.boardPix && sig[0].length >= 0.45 * total) {
         // šipka se může rozpadnout (tmavý dřík na tmavém poli) – přidat kusy ležící na stejné přímce
