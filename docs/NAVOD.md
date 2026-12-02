@@ -41,3 +41,9 @@ Statistiky → vybrat hráče a **Období** (týden, měsíc, rok, vše). Dole r
 - Po dohrané hře **Sdílet** – pošle obrázek výsledku; komu, vybereš v nabídce sdílení (WhatsApp, Zprávy, AirDrop…).
 - **Statistiky → Sdílet statistiky** (nebo ikona vpravo nahoře) – obrázek přehledu a rekordů za zvolené období.
 - **Statistiky → Poslat data** – pošle soubor s tvými hrami. Kamarád ho uloží (Uložit do Souborů), v Šipkách otevře **Statistiky → Načíst data od kamaráda** a vybere ho. Uvidí tvoje statistiky a vaše společné bilance; když pošleš data znovu, přidají se jen nové hry.
+
+## Kamarádi (přímé spojení)
+- **Kamarádi → Ukázat kód** na jednom telefonu, na druhém opsat do „Mám kód“ a **Spárovat**. Stačí jednou.
+- Pak se při každém otevření aplikace odehrané hry vymění samy; po dohrané hře se nová hra pošle hned, pokud má kamarád aplikaci otevřenou.
+- Tři telefony: spáruj každý s každým. Každý má svoje profily a statistiky, cizí hry vidí ve Statistikách.
+- Ve Statistikách pak vidíš i kamarády a vzájemné bilance.

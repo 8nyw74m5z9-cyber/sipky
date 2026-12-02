@@ -72,7 +72,33 @@ export function saveGame(g) {
   saveHistory(h);
 }
 
-export function removeRecord(id) { saveHistory(loadHistory().filter(r => r.id !== id)); }
+// klíč hry pro sdílení: začátek hry + čas uložení (stejná hra má u kamaráda stejný klíč)
+export const recordKey = r => `${r.id}|${r.date}`;
+const TOMB = 'sipky.deleted';
+const tombs = () => { try { return new Set(JSON.parse(localStorage.getItem(TOMB)) || []); } catch { return new Set(); } };
+function addTombs(keys) { const t = [...tombs(), ...keys]; localStorage.setItem(TOMB, JSON.stringify(t.slice(-5000))); }
+
+// smaže hru; vrací klíče smazaných her (aby se smazaly i u kamarádů)
+export function removeRecord(id) {
+  const h = loadHistory(), gone = h.filter(r => r.id === id).map(recordKey);
+  saveHistory(h.filter(r => r.id !== id)); addTombs(gone);
+  return gone;
+}
+// smazání na pokyn kamaráda
+export function forgetRecords(keys) {
+  const k = new Set(keys), h = loadHistory();
+  saveHistory(h.filter(r => !k.has(recordKey(r)))); addTombs(keys);
+}
+export function historyKeys() { return loadHistory().map(recordKey); }
+// hry, které kamarád ještě nemá (bez bodů mapy zásahů)
+export function recordsMissing(have) {
+  return loadHistory().filter(r => !have.has(recordKey(r))).map(lite);
+}
+function lite(r) {
+  const sum = {};
+  for (const [k, s] of Object.entries(r.sum || {})) { const { heat, ...rest } = s; sum[k] = rest; }
+  return { ...r, sum };
+}
 
 export function knownPlayers() {
   const set = new Map();
@@ -94,19 +120,15 @@ export function renamePlayer(from, to) {
 
 // data hráče pro kamaráda: jeho hry bez bodů mapy zásahů
 export function exportPlayer(name) {
-  const records = loadHistory().filter(r => r.sum && r.sum[name]).map(r => {
-    const sum = {};
-    for (const [k, s] of Object.entries(r.sum)) { const { heat, ...rest } = s; sum[k] = rest; }
-    return { ...r, sum };
-  });
+  const records = loadHistory().filter(r => r.sum && r.sum[name]).map(lite);
   return { app: 'sipky', v: 1, player: name, exported: Date.now(), records };
 }
 
 // načtení dat od kamaráda: přidá hry, které tu ještě nejsou (stejná hra = stejný začátek a hráči)
 export function importData(data) {
   if (!data || data.app !== 'sipky' || !Array.isArray(data.records)) return { err: 'Tohle není soubor ze Šipek' };
-  const h = loadHistory(), key = r => `${r.id}|${[...r.players].sort().join(',')}`;
-  const have = new Set(h.map(key));
+  const h = loadHistory(), key = recordKey;
+  const have = new Set([...h.map(key), ...tombs()]);
   let added = 0;
   for (const r of data.records) {
     if (!r || typeof r.date !== 'number' || !Array.isArray(r.players) || !r.sum || typeof r.sum !== 'object') continue;
@@ -120,7 +142,8 @@ export function importData(data) {
 }
 
 export function deletePlayer(name) {
-  const h = loadHistory().filter(r => !(r.players.length === 1 && r.players[0] === name));
+  const all = loadHistory(), h = all.filter(r => !(r.players.length === 1 && r.players[0] === name));
+  addTombs(all.filter(r => r.players.length === 1 && r.players[0] === name).map(recordKey));
   for (const r of h) if (r.sum[name]) { delete r.sum[name]; }
   saveHistory(h);
 }

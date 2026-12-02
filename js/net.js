@@ -1,7 +1,7 @@
 // Propojení dvou telefonů přes WebRTC (PeerJS). Hlavní telefon = hostitel, druhý = kamera.
 const PREFIX = 'sipky-rs-v1-';
 let loading = null;
-function loadPeer() {
+export function loadPeer() {
   if (window.Peer) return Promise.resolve();
   if (!loading) loading = new Promise((res, rej) => {
     const s = document.createElement('script');

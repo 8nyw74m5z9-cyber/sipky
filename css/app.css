@@ -312,3 +312,12 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 .players { grid-template-columns: minmax(0, 1fr); } .players > * { min-width: 0; }
 .btn.imp { display: flex; justify-content: center; margin: 4px 0 10px; cursor: pointer; }
 .stats .topbar h2 { flex: 1; }
+
+.flist { display: grid; gap: 8px; margin-bottom: 8px; }
+.fr { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.06); }
+.fr .fn { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fr .fn small { opacity: .6; }
+.fdot { width: 10px; height: 10px; border-radius: 50%; background: #555; flex: none; }
+.fdot.on { background: #3ccf6e; box-shadow: 0 0 8px #3ccf6e; }
+.menu .dim { opacity: .55; }
+.myname { max-width: 170px; min-width: 0; font: inherit; font-size: 16px; color: #fff; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); border-radius: 10px; padding: 8px 10px; }

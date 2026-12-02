@@ -3,14 +3,15 @@ import { CameraUnit, CAL_POINTS, defaultCalPoints, listCameras } from './camera.
 import { Fusion } from './detector.js';
 import { solveH, apply } from './homography.js';
 import { GAMES, newGame, addDart, nextTurn, gameName, turnTotal, hint, renderScore, announce } from './games.js';
-import { saveGame, knownPlayers, playerStats, removeRecord, loadHistory, deletePlayer, renamePlayer, playerRecords, monthlyStats, headToHead, summarize, exportPlayer, importData } from './stats.js';
+import { saveGame, knownPlayers, playerStats, removeRecord, loadHistory, deletePlayer, renamePlayer, playerRecords, monthlyStats, headToHead, summarize, exportPlayer, importData, historyKeys, recordsMissing, forgetRecords, recordKey } from './stats.js';
+import { Friends, loadFriends } from './friends.js';
 import { resultCard, statsCard, shareCanvas, shareJSON } from './share.js';
 import { loadProfiles, addProfile, updateProfile, deleteProfile, profileByName, GOAL_TYPES, COLORS, goalState, goalText, fmtValue, checkGoals } from './profiles.js';
 import { Link } from './net.js';
 import { SimWorld, SimCamera } from './sim.js';
 import { applyLens } from './lens.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 6';
+const VERSION = '3. 12. – 7';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -40,6 +41,7 @@ const I = {
   up: ic('<path d="M12 19V5M6 11l6-6 6 6"/>'),
   user: ic('<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c1.2-4 4.2-6 7.5-6s6.3 2 7.5 6"/>'),
   trash: ic('<path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/>'),
+  users: ic('<circle cx="9" cy="8.5" r="3.3"/><path d="M2.5 20c1-3.6 3.6-5.4 6.5-5.4s5.5 1.8 6.5 5.4"/><path d="M15.5 5.6a3.2 3.2 0 0 1 0 6M17.5 14.9c2 .7 3.3 2.4 4 5.1"/>'),
   share: ic('<path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M6 11H5v10h14V11h-1"/>'),
 };
 
@@ -236,14 +238,14 @@ function doNext(auto) {
 }
 function afterChange() {
   editSlot = null;
-  if (game.over && !game.saved) { saveGame(game); game.saved = true; goalsAfterSave(game); }
+  if (game.over && !game.saved) { saveGame(game); game.saved = true; goalsAfterSave(game); pushLastGame(); }
   persist(); renderGame(); sendInfo();
 }
 function doUndo() {
   if (!undo.length) { toast('Není co vrátit'); return; }
   const wasSaved = game && game.saved;
   game = JSON.parse(undo.pop());
-  if (wasSaved && !game.over) { removeRecord(game.started); game.saved = false; }
+  if (wasSaved && !game.over) { const gone = removeRecord(game.started); game.saved = false; if (friends && gone.length) friends.send({ t: 'del', keys: gone }); }
   editSlot = null; persist(); renderGame(); sendInfo();
 }
 function findTurnStart() {
@@ -267,7 +269,7 @@ function replaceDart(i, d) {
     if (!first && (g.turnDone || g.over)) break; // tah skončil dřív (přes / výhra)
     addDart(g, dd); first = false;
   }
-  if (g.over && !g.saved) { saveGame(g); g.saved = true; goalsAfterSave(g); }
+  if (g.over && !g.saved) { saveGame(g); g.saved = true; goalsAfterSave(g); pushLastGame(); }
   game = g;
   say(game.turnDone ? announce(game, game.lastResult) : '');
   afterChange();
@@ -299,7 +301,7 @@ function go(s) {
 
 function render() {
   if (role === 'camera' && screen !== 'link' && screen !== 'calib') screen = 'calib';
-  ({ home: renderHome, setup: renderSetup, game: renderGame, calib: renderCalib, stats: renderStats, link: renderLink, settings: renderSettings, profiles: renderProfiles })[screen]();
+  ({ home: renderHome, setup: renderSetup, game: renderGame, calib: renderCalib, stats: renderStats, link: renderLink, settings: renderSettings, profiles: renderProfiles, friends: renderFriends })[screen]();
 }
 
 // ---------- domů ----------
@@ -312,6 +314,7 @@ function renderHome() {
       <button class="btn ${game && !game.over ? '' : 'primary'}" data-act="go" data-to="setup">${I.target}<span>Nová hra</span></button>
       <button class="btn" data-act="go" data-to="calib">${I.camera}<span class="grow">Kamera a kalibrace</span>${calOk ? `<span class="ok">${I.check}</span>` : '<span class="warn">nastavit</span>'}</button>
       <button class="btn" data-act="go" data-to="link">${I.phone}<span class="grow">Druhý telefon</span>${link && link.connected ? '<span class="ok">připojeno</span>' : ''}</button>
+      <button class="btn" data-act="go" data-to="friends">${I.users}<span class="grow">Kamarádi</span>${friendsBadge()}</button>
       <button class="btn" data-act="go" data-to="profiles">${I.user}<span class="grow">Profily a cíle</span>${loadProfiles().length ? `<span class="ok">${loadProfiles().length}</span>` : ''}</button>
       <div class="row" style="margin:0"><button class="btn" data-act="go" data-to="stats">${I.chart}<span>Statistiky</span></button><button class="btn" data-act="go" data-to="settings">${I.gear}<span>Nastavení</span></button></div>
     </div>
@@ -952,6 +955,61 @@ function renderCompare(h, since, per) {
   app.innerHTML = h;
 }
 
+// ---------- kamarádi: přímé spojení telefonů, hry se vyměňují samy ----------
+let friends = null, pairMsg = '';
+const myName = () => LS.get('sipky.myname', null) || (loadProfiles()[0] || {}).name || 'Kamarád';
+function setupFriends() {
+  if (friends) return friends;
+  friends = new Friends({
+    myName,
+    getKeys: historyKeys,
+    getRecords: have => recordsMissing(have),
+    onRecords: (recs, name) => {
+      const r = importData({ app: 'sipky', records: recs });
+      if (r.added) {
+        toast(`Od ${name}: ${r.added} ${r.added === 1 ? 'nová hra' : r.added < 5 ? 'nové hry' : 'nových her'}`);
+        if (screen === 'stats') renderStats();
+      }
+    },
+    onDelete: keys => { forgetRecords(keys); if (screen === 'stats') renderStats(); },
+    onChange: () => { if (screen === 'friends') renderFriends(); else if (screen === 'home') renderHome(); },
+    onPaired: name => { pairMsg = ''; toast(`Spárováno s: ${name}`); beep(1320, 0.12); if (screen === 'friends') renderFriends(); },
+  });
+  return friends;
+}
+function pushLastGame() {
+  if (!friends || !friends.conns.size) return;
+  const h = loadHistory(), r = h[h.length - 1];
+  if (r) friends.send({ t: 'recs', records: recordsMissing(new Set(h.slice(0, -1).map(recordKey))) });
+}
+function friendsBadge() {
+  const n = loadFriends().length;
+  if (!n) return '';
+  const on = friends ? friends.conns.size : 0;
+  return on ? `<span class="ok">${on} online</span>` : `<span class="dim">${n}</span>`;
+}
+function renderFriends() {
+  const F = setupFriends(), list = loadFriends();
+  const when = t => t ? new Date(t).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'zatím ne';
+  let h = `<div class="page friends"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Kamarádi</h2></header>
+  <p class="help">Telefony se spárují jednou kódem. Pak si při každém otevření aplikace samy vymění odehrané hry – ty uvidíš jejich statistiky a bilance, oni tvoje. Data jdou přímo z telefonu do telefonu, nikam se neukládají. Vyměnit se můžou, jen když mají oba aplikaci otevřenou (stačí chvilka).</p>
+  <div class="opt"><span>Moje jméno pro kamarády</span><input id="myname" class="myname" maxlength="24" value="${esc(myName())}"></div>`;
+  if (list.length) {
+    h += `<h3>Spárovaní (${list.length})</h3><div class="flist">${list.map(f => `<div class="fr"><i class="fdot ${F.isOn(f.id) ? 'on' : ''}"></i>
+      <span class="fn"><b>${esc(f.name)}</b><small>${F.isOn(f.id) ? 'online – hry se vyměňují' : 'naposledy: ' + when(f.last)}</small></span>
+      <button class="ic" data-act="frdel" data-id="${f.id}" aria-label="Odebrat">${I.trash}</button></div>`).join('')}</div>
+      <button class="btn small" data-act="frsync">Zkusit spojit teď</button>`;
+    if (F.err) h += `<p class="help small">${esc(F.err)}</p>`;
+  }
+  h += `<h3>Přidat kamaráda</h3>`;
+  if (F.pairCode) h += `<p class="help">Na telefonu kamaráda otevři Kamarádi → Mám kód a opiš:</p><div class="code">${F.pairCode.replace(/(\d{4})(?=\d)/, '$1 ')}</div><p class="center help">${esc(pairMsg || 'Čekám na kamaráda…')}</p><button class="btn small" data-act="frcancel">Zrušit</button>`;
+  else h += `<button class="btn primary" data-act="frcode">Ukázat kód</button>
+    <div class="row"><input id="frcodein" inputmode="numeric" maxlength="10" placeholder="Mám kód (8 číslic)" class="codein"><button class="btn" data-act="frjoin">Spárovat</button></div>
+    ${pairMsg ? `<p class="center help">${esc(pairMsg)}</p>` : ''}`;
+  h += `<p class="help small">Pro tři a víc telefonů spáruj každý s každým (nebo aspoň všechny s jedním – hry se pak přeposílají dál, když jsou otevřené zároveň). Každý má svůj profil a svoje statistiky.</p></div>`;
+  app.innerHTML = h;
+}
+
 // ---------- druhý telefon ----------
 function renderLink() {
   const isHost = link && link.role === 'host';
@@ -981,6 +1039,17 @@ function renderSettings() {
 // ---------- akce ----------
 const actions = {
   go: el => go(el.dataset.to),
+  frcode: async () => { pairMsg = ''; try { await setupFriends().pairHost(); } catch (e) { pairMsg = e.message; } renderFriends(); },
+  frcancel: () => { if (friends) friends.stopPair(); pairMsg = ''; renderFriends(); },
+  frjoin: async () => {
+    const code = (document.getElementById('frcodein').value || '').replace(/\D/g, '');
+    if (!/^\d{8}$/.test(code)) return toast('Zadej 8místný kód z telefonu kamaráda');
+    pairMsg = 'Páruji…'; renderFriends();
+    try { await setupFriends().pairJoin(code); pairMsg = ''; } catch (e) { pairMsg = e.message; }
+    renderFriends();
+  },
+  frdel: el => { const f = loadFriends().find(x => x.id === el.dataset.id); if (f && confirm(`Odebrat ${f.name}? Jeho hry ve statistikách zůstanou.`)) friends.remove(f.id); renderFriends(); },
+  frsync: () => { setupFriends().start().catch(e => toast(e.message)); toast('Hledám kamarády…'); },
   sharegame: () => {
     if (!game) return;
     const w = game.winner != null ? game.players[game.winner].name : null;
@@ -1137,11 +1206,15 @@ document.addEventListener('change', e => {
   });
 });
 document.addEventListener('input', e => {
+  if (e.target.id === 'myname') { const v = e.target.value.trim().slice(0, 24); LS.set('sipky.myname', v || null); return; }
   if (e.target.classList.contains('pname')) { setup.players[+e.target.dataset.pi] = e.target.value; LS.set('sipky.setup', setup); }
 });
 
+// kamarádi: spojit se po startu a při každém návratu do aplikace
+if (loadFriends().length && !new URLSearchParams(location.search).has('demo')) setupFriends().start().catch(() => { });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && loadFriends().length) setupFriends().start().catch(() => { }); });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => { });
-window.__sipky = { get game() { return game; }, get cam() { return cam; }, get sim() { return simWorld; }, actions };
+window.__sipky = { get game() { return game; }, get friends() { return friends; }, pushLastGame, get cam() { return cam; }, get sim() { return simWorld; }, actions };
 
 // ---------- ukázkový režim pro náhledy (?demo=home|game|cricket|menu|stats|calib|win) ----------
 function demoThrow(aim, sigma, rnd) {
