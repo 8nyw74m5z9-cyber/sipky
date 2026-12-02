@@ -33,7 +33,7 @@ export function applyLens(dlg, svg) {
   const out = ctx.createImageData(W, H), o = out.data;
   const hw = rect.width / 2, hh = rect.height / 2;
   const rad = parseFloat(getComputedStyle(dlg).borderTopLeftRadius) || 28;
-  const band = 70, bendMax = 46, mag = 0.74;
+  const band = 30, bendMax = 38, mag = 0.94; // jako tlačítko kamery v iOS: čistý střed, lom jen v úzkém okraji
   const tpx = N / 460; // pixely textury na mm
   const sample = (sx, sy) => {
     // obrazovka -> souřadnice terče (mm) -> pixel textury
@@ -53,29 +53,26 @@ export function applyLens(dlg, svg) {
       const gx = sdf(px + 0.5, py, hw, hh, rad) - d, gy = sdf(px, py + 0.5, hw, hh, rad) - d;
       const gl = Math.hypot(gx, gy) || 1, nx = gx / gl, ny = gy / gl;
       const t = depth < band ? 1 - depth / band : 0;
-      const bend = (1 - Math.sqrt(Math.max(0, 1 - t * t))) * bendMax; // kulový profil okraje kapky
+      const bend = (1 - Math.sqrt(Math.max(0, 1 - t * t))) * bendMax; // kulový profil okraje
       // zvětšení k středu + lehké „vlnění“ vody
-      const wob = Math.sin(v * 0.05 + u * 0.018) * 1.6 + Math.sin(u * 0.041 - v * 0.023) * 1.2;
-      const cx = rect.left + hw + px * mag + wob, cy = rect.top + hh + py * mag + wob * 0.7;
+      const cx = rect.left + hw + px * mag, cy = rect.top + hh + py * mag;
       const p = (j * W + i) * 4;
       // barevný lom na okraji
       const pr = sample(cx + nx * bend * 1.1, cy + ny * bend * 1.1);
       const pg = sample(cx + nx * bend, cy + ny * bend);
       const pb = sample(cx + nx * bend * 0.9, cy + ny * bend * 0.9);
       if (pg < 0) continue;
-      const lift = 0.6 + t * 0.35;
-      o[p] = Math.min(255, (pr < 0 ? T[pg] : T[pr]) * lift);
-      o[p + 1] = Math.min(255, T[pg + 1] * lift);
-      o[p + 2] = Math.min(255, (pb < 0 ? T[pg + 2] : T[pb + 2]) * lift);
+      // světlé zmatnění skla + odlesk hrany (svítí horní levá a dolní pravá hrana) + tmavá linka těsně pod hranou
+      const rim = depth < 2.2 ? 1 - depth / 2.2 : 0;
+      const spec = rim * (0.25 + 0.75 * Math.abs(-0.7 * nx - 0.7 * ny)) * 150 + t * t * 26;
+      const dark = depth > 2.2 && depth < 5 ? 0.85 : 1;
+      const f = 0.86 * dark, add = 30 + spec;
+      o[p] = Math.min(255, (pr < 0 ? T[pg] : T[pr]) * f + add);
+      o[p + 1] = Math.min(255, T[pg + 1] * f + add);
+      o[p + 2] = Math.min(255, (pb < 0 ? T[pg + 2] : T[pb + 2]) * f + add + 4);
       o[p + 3] = 255;
     }
   }
   ctx.putImageData(out, 0, 0);
-  // odlesk vypouklé kapky: světlo shora zleva, stín dole
-  ctx.globalCompositeOperation = 'source-atop';
-  const g = ctx.createRadialGradient(W * 0.3, H * 0.12, 0, W * 0.3, H * 0.12, Math.max(W, H) * 0.75);
-  g.addColorStop(0, 'rgba(255,255,255,.22)'); g.addColorStop(0.45, 'rgba(255,255,255,.04)'); g.addColorStop(1, 'rgba(0,0,0,.28)');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  ctx.globalCompositeOperation = 'source-over';
   dlg.prepend(cv);
 }
