@@ -101,7 +101,7 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 .camchips { display: flex; gap: 6px; }
 .gmain { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .boardwrap { position: relative; display: flex; justify-content: center; padding: 2px 10px 10px; }
-.boardwrap .board { width: min(100%, 46vh); height: auto; touch-action: manipulation; cursor: crosshair; }
+.boardwrap .board { width: min(100%, 44vh); height: auto; touch-action: manipulation; cursor: crosshair; }
 .preview { position: absolute; right: 10px; bottom: 10px; border-radius: 14px; overflow: hidden; width: 150px; border: 1px solid var(--edge); }
 .preview canvas { width: 100%; display: block; }
 .side { padding: 0 12px 18px; display: flex; flex-direction: column; gap: 10px; }
@@ -131,7 +131,7 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 /* scorekarta */
 .sc { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 15px; }
 .sc th { color: var(--faint); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .07em; text-align: center; padding: 2px 4px 8px; }
-.sc td { text-align: center; padding: 9px 4px; font-family: var(--round); font-variant-numeric: tabular-nums; font-weight: 600; border-top: 1px solid rgba(255, 255, 255, .07); }
+.sc td { text-align: center; padding: 7px 4px; font-family: var(--round); font-variant-numeric: tabular-nums; font-weight: 600; border-top: 1px solid rgba(255, 255, 255, .07); }
 .sc td.nm { text-align: left; font-family: var(--font); padding-left: 10px; }
 .sc td.big { font-size: 30px; font-weight: 800; letter-spacing: 0; }
 .sc tr.cur td { background: rgba(255, 255, 255, .1); border-top-color: transparent; }
@@ -224,13 +224,4 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 @keyframes ptrhopDown { 0% { transform: rotate(90deg) scale(1); } 40% { transform: rotate(90deg) translateX(-6px) scale(1.25); } 100% { transform: rotate(90deg) scale(1); } }
 .cricket thead th { padding-top: 16px; }
 
-/* 5–8 hráčů: kompaktní skorekarta */
-.scorecard.many .sc td { padding-top: 3px; padding-bottom: 3px; font-size: 14px; }
-.game.many .boardwrap .board { width: min(100%, 29vh); }
-.scorecard.many .cricket { table-layout: fixed; }
-.scorecard.many .cricket th:first-child, .scorecard.many .cricket tbody td:first-child { width: 42px; text-align: left; font-size: 11px; }
-.scorecard.many .cricket tbody tr:not(:has(td.num)) td { font-size: 12px; }
-.scorecard.many .sc td.big { font-size: 21px; }
-.scorecard.many .sc:not(.cricket) tbody td:first-child { padding-left: 30px; }
-.scorecard.many .cricket th { font-size: 10px; letter-spacing: 0; max-width: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.scorecard.many .cricket td { padding-top: 3px; padding-bottom: 3px; }
+/* skorekarta ukazuje 3 hráče: házející nahoře, ostatní se posouvají */

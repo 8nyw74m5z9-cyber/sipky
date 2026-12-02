@@ -362,6 +362,44 @@ function camChipsHTML() {
 }
 function updateCamChips() { const el = document.querySelector('.camchips'); if (el) el.innerHTML = camChipsHTML(); }
 
+// skorekarta: jen 3 hráči, ten kdo hází je vždy nahoře; po hodu jde na konec a ostatní se posunou nahoru
+let lastScorePos = null;
+function arrangeScore() {
+  const g = game, table = document.querySelector('.panel.scorecard table.sc');
+  if (!g || !table) { lastScorePos = null; return; }
+  const n = g.players.length, order = [];
+  for (let k = 0; k < Math.min(3, n); k++) order.push((g.cur + k) % n);
+  const cols = table.classList.contains('cricket');
+  const groups = {}; // hráč -> jeho buňky
+  if (cols) {
+    for (const tr of table.querySelectorAll('tr')) {
+      const pc = Array.from(tr.children).slice(1);
+      pc.forEach(c => c.remove());
+      pc.forEach((c, i) => (groups[i] = groups[i] || []).push(c));
+      order.forEach(i => pc[i] && tr.appendChild(pc[i]));
+    }
+  } else {
+    const tb = table.tBodies[0], rows = Array.from(tb.children);
+    rows.forEach(r => r.remove());
+    rows.forEach((r, i) => { groups[i] = Array.from(r.children); });
+    order.forEach(i => rows[i] && tb.appendChild(rows[i]));
+  }
+  // plynulý posun (FLIP): buňky vyjedou z místa, kde byly minule
+  const t0 = table.getBoundingClientRect(), pos = {};
+  for (const i of order) { const r = groups[i][0].getBoundingClientRect(); pos[i] = cols ? r.left - t0.left : r.top - t0.top; }
+  if (lastScorePos && lastScorePos.cur !== g.cur && !document.body.classList.contains('demo')) {
+    const step = order.length > 1 ? Math.abs(pos[order[1]] - pos[order[0]]) : 40;
+    for (const i of order) {
+      const was = lastScorePos.p[i];
+      const d = was != null ? was - pos[i] : step;
+      if (!d) continue;
+      const from = cols ? `translateX(${d}px)` : `translateY(${d}px)`;
+      for (const c of groups[i]) c.animate([{ transform: from, opacity: was != null ? 1 : 0 }, { transform: 'none', opacity: 1 }], { duration: 480, easing: 'cubic-bezier(.3, 1.15, .5, 1)' });
+    }
+  }
+  lastScorePos = { cur: g.cur, p: pos };
+}
+
 // šipka u hráče, který je na řadě – při střídání přeskočí k dalšímu
 const DART_PTR = '<svg viewBox="0 0 26 12" aria-hidden="true"><path class="fl" d="M1 1.5l6 4.5-6 4.5h4.2l4.3-4.5-4.3-4.5z"/><rect class="sh" x="8.5" y="5" width="7" height="2" rx="1"/><path class="br" d="M15 3.6h5.5l1.4 1.6h3.6l-3.6.8-1.4 1.6H15z"/></svg>';
 let ptrPos = null;
@@ -415,7 +453,7 @@ function renderGame() {
       <div class="kprow">${[1, 2, 3].map(m => `<button class="${kp.mult === m ? 'sel' : ''}" data-act="kpm" data-m="${m}">${m === 1 ? 'Single' : m === 2 ? 'Double' : 'Treble'}</button>`).join('')}</div>
       <div class="kpgrid">${[...Array(20)].map((_, i) => `<button data-act="kpn" data-n="${i + 1}">${i + 1}</button>`).join('')}
       <button data-act="kpn" data-n="25">${kp.mult === 2 ? 'Bull' : '25'}</button><button data-act="kpn" data-n="0">Mimo</button></div></div>` : '';
-  app.innerHTML = `<div class="game${g.players.length > 4 ? ' many' : ''}">
+  app.innerHTML = `<div class="game">
     <header class="gbar"><button class="ic" data-act="menu">${I.menu}</button>
       <div class="gtitle">${esc(gameName(g))}${g.opts.legs > 1 ? ` <small>· leg ${g.leg}</small>` : ''}</div>
       <div class="camchips">${camChipsHTML()}</div></header>
@@ -437,7 +475,7 @@ function renderGame() {
           ${kpHTML}
         </div>
         ${settings.source === 'sim' && settings.useCam ? `<div class="simrow"><button class="btn small" data-act="simthrow">${I.target}<span>Hod (simulace)</span></button><button class="btn small" data-act="simclear">${I.pull}<span>Vytáhnout</span></button><button class="btn small" data-act="preview">${I.eye}<span>Náhled</span></button></div>` : ''}
-        <div class="panel scorecard${g.players.length > 4 ? ' many' : ''}">${renderScore(g)}</div>
+        <div class="panel scorecard">${renderScore(g)}</div>
       </div>
     </div>${overlay}</div>`;
   const svg = document.getElementById('gboard');
@@ -448,6 +486,7 @@ function renderGame() {
     input(makeDart(q.x, q.y, 'manual'));
   });
   if (showPreview) attachPreview();
+  arrangeScore();
   placeTurnPointer();
   if (g.over) requestAnimationFrame(() => applyLens(document.querySelector('.overlay .dlg'), svg));
 }
