@@ -413,7 +413,7 @@ function placeTurnPointer() {
   const b = sc.getBoundingClientRect();
   let to, down = false;
   if (row) { const r = row.getBoundingClientRect(); to = { x: r.left - b.left + 5, y: r.top - b.top + r.height / 2 - 6 }; }
-  else if (col) { const r = col.getBoundingClientRect(); to = { x: r.left - b.left + r.width / 2 - 13, y: r.top - b.top + 2 }; down = true; }
+  else if (col) { const r = col.getBoundingClientRect(); to = { x: r.left - b.left + r.width / 2 - 13, y: r.top - b.top - 3 }; down = true; }
   else { ptrPos = null; return; }
   const el = document.createElement('div');
   el.className = 'turnptr' + (down ? ' down' : '');
