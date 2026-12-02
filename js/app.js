@@ -629,7 +629,14 @@ function setupCalCanvas() {
   if (!c || !cam || !cam.source) return;
   const ctx = c.getContext('2d');
   const W = cam.srcW, H = cam.srcH;
-  const fit = () => { const w = c.parentElement.clientWidth; c.width = Math.round(w * devicePixelRatio); c.height = Math.round(c.width * H / W); c.style.height = (w * H / W) + 'px'; };
+  // obraz se vejde do pevného okna nahoře (na výšku i na šířku), okno stojí hned pod hlavičkou
+  const fit = () => {
+    const box = c.parentElement, tb = document.querySelector('.calib .topbar');
+    if (tb) box.style.top = tb.getBoundingClientRect().height + 'px';
+    const k = Math.min(box.clientWidth / W, box.clientHeight / H), w = W * k, h = H * k;
+    c.width = Math.round(w * devicePixelRatio); c.height = Math.round(h * devicePixelRatio);
+    c.style.width = w + 'px'; c.style.height = h + 'px';
+  };
   fit();
   // výřez náhledu (zoom kolem bullu); při tažení bodu zůstává stát
   let vx = 0, vy = 0, vw = W, vh = H;

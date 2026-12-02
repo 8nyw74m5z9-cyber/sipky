@@ -173,6 +173,10 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 /* kalibrace */
 .calwrap { position: relative; background: #000; border-radius: 22px; overflow: hidden; border: 1px solid var(--edge); }
 .calwrap canvas { width: 100%; display: block; }
+/* kalibrace: obraz kamery napevno v horní polovině, nastavení se roluje pod ním */
+.calib .topbar { margin: 0 -16px; padding: calc(var(--safe-t) + 8px) 16px 10px; margin-top: calc(-8px - var(--safe-t)); background: #0b0d10; z-index: 6; }
+.calib .calwrap { position: sticky; z-index: 5; height: 46dvh; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 10px #0b0d10, 0 14px 22px 6px #0b0d10; }
+.calib .calwrap canvas { width: auto; }
 .calmsg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--mut); padding: 20px; text-align: center; min-height: 200px; }
 .calstatus { margin: 10px 4px; font-size: 14px; color: var(--mut); min-height: 20px; } .calstatus b { color: var(--cyan); font: 800 20px var(--round); }
 .camrole { border-radius: 18px; padding: 12px 14px; margin-bottom: 10px; } .rinfo { font: 800 20px var(--round); color: var(--gold); }
