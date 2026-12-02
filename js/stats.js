@@ -41,6 +41,8 @@ export function summarize(g) {
       const p = g.players[i];
       s.finished = p.pos >= (g.opts.bull ? 21 : 20); s.score = p.darts;
       s.mode = g.opts.mode;
+    } else if (g.type === 'parchis') {
+      s.score = g.players[i].kicks; // nejvíc vyhozených soupeřů
     } else {
       s.score = g.players[i].score;
     }

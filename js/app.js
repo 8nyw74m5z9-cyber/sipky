@@ -210,6 +210,7 @@ function registerDart(d, fromCam) {
   const r = addDart(game, d);
   if (r.ignored) { undo.pop(); return; }
   if (fromCam) beep(d.mult === 0 ? 300 : d.mult === 3 ? 1320 : d.mult === 2 ? 1100 : 900);
+  if (r.kick) { toast(`${r.kick.join(', ')} → 0`, 1800); say(`${r.kick.join(' a ')} jde na nulu`); beep(220, 0.25); }
   if (game.turnDone) say(announce(game, r));
   afterChange();
 }
@@ -697,7 +698,7 @@ function renderStats() {
   if (dbl.length) {
     h += `<h3>Úspěšnost na double</h3><div class="dbl">${dbl.map(([k, [a, hh]]) => `<div class="dc"><b>${k}</b><div class="bar"><i style="width:${a ? hh / a * 100 : 0}%"></i></div><span>${pct(hh, a)} <small>${hh}/${a}</small></span></div>`).join('')}</div>`;
   }
-  const OT = { 'atc-any': 'Around the Clock (nejméně šipek)', 'atc-single': 'ATC single', 'atc-double': 'ATC double', 'atc-triple': 'ATC treble', doubles: 'Doublové kolečko (nejméně šipek)', bobs27: "Bob's 27", shanghai: 'Shanghai', halveit: 'Halve-It', scoring: 'Sčítání' };
+  const OT = { 'atc-any': 'Around the Clock (nejméně šipek)', 'atc-single': 'ATC single', 'atc-double': 'ATC double', 'atc-triple': 'ATC treble', doubles: 'Doublové kolečko (nejméně šipek)', bobs27: "Bob's 27", shanghai: 'Shanghai', halveit: 'Halve-It', scoring: 'Sčítání', parchis: 'Parchís (nejvíc vyhození v jedné hře)' };
   const oth = Object.entries(s.other);
   if (oth.length) {
     h += `<h3>Tréninkové hry</h3><table class="sc"><thead><tr><th>Hra</th><th>Her</th><th>Nejlepší</th><th>Průměr</th></tr></thead><tbody>`;
@@ -884,6 +885,12 @@ function runDemo(kind) {
     const cr = kind === 'cricket8';
     game = newGame(cr ? 'cricket' : 'x01', names, cr ? {} : { start: 501 });
     for (let k = 0; k < 3 * 8 * 2 + 9; k++) { const n = [20, 19, 18, 17, 1, 5][k % 6], m = 1 + (k % 3); const [x, y] = regionCenter(n, m); addDart(game, { seg: n, mult: m, x, y, src: 'cam' }); if (game.turnDone) nextTurn(game); }
+    screen = 'game'; renderGame(); return;
+  }
+  if (kind === 'parchis') {
+    game = newGame('parchis', ['Robert', 'Pepa', 'Jirka'], { target: 301 });
+    const seq = [[20, 1], [20, 1], [5, 1], [20, 3], [1, 1], [5, 1], [19, 1], [19, 1], [7, 1], [20, 1], [20, 1], [1, 1], [18, 3], [12, 1], [9, 1], [20, 1], [20, 1], [6, 1], [20, 1], [5, 1]];
+    for (const [n, m] of seq) { const [x, y] = regionCenter(n, m); addDart(game, { seg: n, mult: m, x, y, src: 'cam' }); if (game.turnDone) nextTurn(game); }
     screen = 'game'; renderGame(); return;
   }
   if (kind === 'cricket') {

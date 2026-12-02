@@ -25,6 +25,7 @@ Jen pro autora (Robert), ne do App Store.
 | Skorekarta 3 hráči (2. 12.) | Terč je vždy velký (nezmenšuje se podle počtu hráčů). Skorekarta ukazuje **3 hráče**, ten kdo hází je vždy **nahoře**. Po hodu jde na konec a ostatní se **plynule posunou nahoru** (v kriketu stejně ve sloupcích zleva). |
 | Další hráč po vytažení (2. 12.) | Po třetí šipce hra **čeká, až kamera pozná vytažení všech šipek**, teprve pak posune na dalšího hráče. Během čekání svítí „Vytáhni šipky“, když v terči něco zůstane, „V terči ještě něco zůstalo“. Ruční tlačítko Další funguje dál. |
 | Zaoblená dlaždice (2. 12.) | Šedé zvýraznění hráče na řadě v kriketu má zaoblené rohy jako ostatní dlaždice. |
+| Parchís (2. 12.) | Šipkové Člověče, nezlob se podle Roberta: počítá se **od 0 nahoru** k cíli 301 nebo 501. Kdo se dostane na **stejné skóre jako soupeř, vyhodí ho na 0** (hned po šipce). Doplnil jsem: konec „přesně“ (přehoz = přes, skóre se vrátí na začátek tahu) nebo „double out“, nápověda koho jde vyhodit („Vyhoď: Jirka +25“) a kolik zbývá do cíle, hlasové oznámení vyhození, ve statistikách nejvíc vyhození. |
 | Terč (2. 12.) | Trochu **3D** a ať vypadá jako **skutečný sisalový terč** (struktura vláken, kovové dráty, stín). |
 | Písmo (2. 12.) | Původní písmo „nic moc“ → SF Pro / SF Rounded na iPhonu (záložní Inter), čísla zaoblená tabulková. Žádná emoji, vlastní čárové ikony. |
 

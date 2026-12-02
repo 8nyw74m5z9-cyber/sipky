@@ -344,7 +344,71 @@ const scoring = {
   },
 };
 
-export const GAMES = { x01, cricket, atc, doubles, bobs27, shanghai, halveit, scoring };
+// ---------------- Parchís (šipkové Člověče, nezlob se) ----------------
+// Počítá se od 0 nahoru k cíli (301/501). Kdo dorovná skóre soupeře, vyhodí ho zpátky na 0.
+const parchis = {
+  name: g => `Parchís ${g.opts.target}`,
+  title: 'Parchís (Člověče, nezlob se)',
+  defaults: { target: 301, outMode: 'exact' },
+  options: [
+    { key: 'target', label: 'Cíl', values: [[301, '301'], [501, '501']] },
+    { key: 'outMode', label: 'Konec', values: [['exact', 'Přesně'], ['double', 'Double out']] },
+  ],
+  init(g) { g.players.forEach(p => { p.score = 0; p.turnStart = 0; p.kicks = 0; p.fell = 0; p.turnKicks = []; }); },
+  startTurn(g) { const p = g.players[g.cur]; p.turnStart = p.score; p.turnKicks = []; },
+  dart(g, d, e) {
+    const p = g.players[g.cur], T = g.opts.target, dbl = g.opts.outMode === 'double';
+    const v = dartValue(d), nw = p.score + v;
+    e.rem = T - p.score;
+    if (nw > T || (dbl && nw === T && d.mult !== 2) || (dbl && nw === T - 1)) {
+      e.v = 0; e.bust = true; p.score = p.turnStart;
+      return { bust: true };
+    }
+    e.v = v; p.score = nw;
+    if (nw === T) { g.over = true; g.winner = g.cur; return { gameWon: true }; }
+    const kicked = [];
+    if (nw > 0) g.players.forEach((q, i) => {
+      if (i !== g.cur && q.score === nw) { q.score = 0; q.turnStart = 0; q.fell++; p.kicks++; kicked.push(q.name); }
+    });
+    if (kicked.length) { e.kick = kicked; p.turnKicks.push(...kicked); return { kick: kicked }; }
+    return {};
+  },
+  turnEnd(g, r) {
+    const p = g.players[g.cur];
+    g.turns.push({ p: g.cur, total: r.bust ? 0 : p.score - p.turnStart, darts: (r.bust || r.gameWon) ? g.turn.length : 3, bust: !!r.bust, kicks: p.turnKicks.length });
+  },
+  announce(g, r) {
+    const p = g.players[g.cur];
+    if (r.gameWon) return `Hra! Vítěz ${p.name}`;
+    if (r.bust) return 'Přes';
+    const t = g.turns[g.turns.length - 1];
+    return t ? `${t.total}. ${p.name} má ${p.score}` : '';
+  },
+  hint(g) {
+    const p = g.players[g.cur], T = g.opts.target, rem = T - p.score;
+    const parts = [];
+    // koho jde jednou šipkou vyhodit (rozdíl do 60)
+    const prey = g.players.filter((q, i) => i !== g.cur && q.score > p.score && q.score - p.score <= 60)
+      .map(q => `${q.name} +${q.score - p.score}`);
+    if (prey.length) parts.push('Vyhoď: ' + prey.join(', '));
+    if (rem <= (g.opts.outMode === 'double' ? 170 : 180)) {
+      const left = g.turnDone ? 3 : 3 - g.turn.length;
+      const c = checkout(rem, left, g.opts.outMode === 'double' ? 'double' : 'single');
+      parts.push(c ? `Do cíle: ${c}` : `Do cíle ${rem}`);
+    }
+    return parts.join(' · ');
+  },
+  render(g) {
+    const T = g.opts.target;
+    let h = '<table class="sc parchis"><thead><tr><th>Hráč</th><th>Skóre</th><th>Zbývá</th><th>Vyhodil</th><th>Spadl</th></tr></thead><tbody>';
+    g.players.forEach((p, i) => {
+      h += `<tr class="${i === g.cur ? 'cur' : ''}"><td class="nm">${esc(p.name)}</td><td class="big">${p.score}</td><td>${T - p.score}</td><td>${p.kicks}</td><td>${p.fell}</td></tr>`;
+    });
+    return h + '</tbody></table>';
+  },
+};
+
+export const GAMES = { x01, cricket, atc, doubles, parchis, bobs27, shanghai, halveit, scoring };
 
 // ---------------- společná logika tahů ----------------
 const isActive = (g, p) => { const E = GAMES[g.type]; return E.active ? E.active(p) : true; };
