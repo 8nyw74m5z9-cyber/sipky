@@ -6,6 +6,7 @@ import { GAMES, newGame, addDart, nextTurn, gameName, turnTotal, hint, renderSco
 import { saveGame, knownPlayers, playerStats, removeRecord, loadHistory, deletePlayer } from './stats.js';
 import { Link } from './net.js';
 import { SimWorld, SimCamera } from './sim.js';
+import { applyLens } from './lens.js';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -421,6 +422,7 @@ function renderGame() {
     input(makeDart(q.x, q.y, 'manual'));
   });
   if (showPreview) attachPreview();
+  if (g.over) requestAnimationFrame(() => applyLens(document.querySelector('.overlay .dlg'), svg));
 }
 
 let previewTimer = null;
@@ -448,6 +450,7 @@ function renderMenu() {
     <button class="btn" data-act="go" data-to="home">${I.home}<span>Domů (hra zůstane uložená)</span></button>
     <button class="btn danger" data-act="endgame">${I.stop}<span>Ukončit hru</span></button></div>`;
   document.querySelector('.game').appendChild(m);
+  requestAnimationFrame(() => applyLens(m.querySelector('.dlg'), document.getElementById('gboard')));
 }
 
 // ---------- kalibrace ----------
