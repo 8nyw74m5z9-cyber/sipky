@@ -2,19 +2,34 @@
 // Telefon stojí bokem k hráči, na straně házející ruky. Všechny vzdálenosti se dělí délkou trupu (rameno–kyčel),
 // takže nezáleží na tom, jak daleko telefon stojí.
 
-const SIDE = { R: { s: 12, e: 14, w: 16, h: 24 }, L: { s: 11, e: 13, w: 15, h: 23 } };
+// a = kotník na straně házející ruky (přední noha), b = druhý kotník (zadní noha)
+const SIDE = { R: { s: 12, e: 14, w: 16, h: 24, a: 28, b: 27 }, L: { s: 11, e: 13, w: 15, h: 23, a: 27, b: 28 } };
 const NOSE = 0;
 
-// hranice: [dobré, ještě ujde]; lower = menší je lepší
+// Zásady podle trenérských webů a studií (zdroje v SOURCES). Hranice: [dobré, ještě ujde]; lower = menší je lepší.
+// Stálost (bod puštění, nápřah, tempo) se od 5. hodu měří proti vlastním hodům: odchylka v násobcích tvého rozptylu
+// (do 1 dobře, do 2 ujde). Studie říká, že nejde o „ideální úhel“, ale o opakovatelný pohyb.
 export const METRICS = {
-  elbow: { name: 'Loket', lower: true, lim: [0.12, 0.22], unit: '', tip: 'Drž loket na místě, hýbe se jen předloktí.' },
-  head: { name: 'Hlava', lower: true, lim: [0.06, 0.12], unit: '', tip: 'Hlavu drž v klidu, oči na cíli.' },
-  body: { name: 'Tělo', lower: true, lim: [0.08, 0.15], unit: '', tip: 'Nehýbej tělem, váha zůstává na přední noze.' },
-  follow: { name: 'Dotažení', lower: false, lim: [160, 145], unit: '°', tip: 'Dotáhni ruku k terči, prsty míří na cíl.' },
-  drop: { name: 'Ruka po hodu', lower: true, lim: [0.25, 0.5], unit: '', tip: 'Po odhodu nestahuj ruku hned dolů, nech ji chvíli nataženou.' },
-  release: { name: 'Bod puštění', lower: true, lim: [0.08, 0.15], unit: '', tip: 'Pouštěj šipku pořád ve stejném bodě.' },
-  cock: { name: 'Nápřah', lower: true, lim: [8, 15], unit: '°', tip: 'Nápřah pořád stejně hluboko.' },
-  tempo: { name: 'Tempo', lower: true, lim: [0.15, 0.3], unit: '', tip: 'Házej pořád stejným tempem, nespěchej.' },
+  elbow: { name: 'Loket', lower: true, lim: [0.12, 0.22], src: ['azd', 'bolo', 'arx'], tip: 'Drž loket na místě, při nápřahu se nesmí hýbat ani padat.', why: 'Loket je osa hodu. Když padá, jdou šipky dolů, když uhýbá do strany, jdou šikmo.' },
+  reach: { name: 'Loket při dotažení', lower: true, lim: [0.2, 0.35], src: ['azd', 'bolo'], tip: 'Při dotažení zvedni loket až do výšky ramene, ruka pak míří na cíl.', why: 'Loket začíná pod ramenem a do výšky ramene se zvedne až při plném natažení.' },
+  follow: { name: 'Dotažení', lower: false, lim: [160, 145], src: ['dl', 'bolo'], tip: 'Dotáhni ruku k terči, na konci prsty míří na cíl.', why: 'Dotažená ruka udrží stejný směr a bod puštění pak nemusí být úplně přesný.' },
+  drop: { name: 'Ruka po hodu', lower: true, lim: [0.25, 0.5], src: ['dl'], tip: 'Po hodu nestahuj ruku hned dolů, nech ji chvíli nataženou.', why: 'Stažení ruky už během puštění strhává šipku.' },
+  smooth: { name: 'Plynulost', lower: false, lim: [1.3, 0.9], src: ['bolo', 'arx'], tip: 'Nápřah dělej pomalu, pak plynule zrychli, neškubej.', why: 'Pomalý nápřah a plynulé zrychlení dopředu. Prudký nápřah dává nestálé puštění.' },
+  head: { name: 'Hlava', lower: true, lim: [0.06, 0.12], src: ['arx', 'dl'], tip: 'Hlavu drž v klidu, oči na cíli, hýbe se jen ruka.', why: 'Oko, šipka a cíl mají být v jedné linii. Kývnutí hlavou ji rozbije.' },
+  body: { name: 'Tělo', lower: true, lim: [0.08, 0.15], src: ['sz', 'bolo', 'arx'], tip: 'Tělo drž v klidu, nehoupej se ani se nenatahuj k terči.', why: 'Pohyb těla posílá šipky do strany. Hýbat se má jen ruka.' },
+  feet: { name: 'Nohy', lower: true, lim: [0.05, 0.1], src: ['azd', 'bolo'], tip: 'Nohy drž na místě, zadní noha se při hodu nesmí zvednout ani posunout.', why: 'Stabilní nohy jsou základ stálého hodu.' },
+  lean: { name: 'Váha vpřed', lower: false, lim: [-0.03, -0.1], src: ['azd', 'sz', 'bolo'], tip: 'Váhu dej na přední nohu a mírně se nakloň nad čáru, ne dozadu.', why: 'Asi 80 % váhy na přední noze, tělo lehce nad čarou.' },
+  release: { name: 'Bod puštění', lower: true, lim: [1, 2], src: ['bolo', 'arx'], tip: 'Pouštěj šipku pořád ve stejném bodě.', why: 'Stejný pohyb, stejný výsledek. Rozdílné puštění znamená rozptyl na terči.' },
+  cock: { name: 'Nápřah', lower: true, lim: [1, 2], src: ['arx'], tip: 'Nápřah pořád stejně hluboko.', why: 'Hloubka nápřahu mění rychlost i bod puštění.' },
+  tempo: { name: 'Tempo', lower: true, lim: [1, 2], src: ['azd', 'arx'], tip: 'Házej pořád stejným tempem, nezdržuj se dlouho mířením.', why: 'Stálý rytmus. Profíci hodí tři šipky zhruba za 10 sekund.' },
+};
+export const SOURCES = {
+  azd: ['A-Z Darts: The 4 keys of dart form', 'https://a-zdarts.com/blogs/all/the-4-keys-of-dart-form-that-no-one-tells-you'],
+  bolo: ['Bolo: Throwing Errors', 'https://pages.cs.wisc.edu/~bolo/darts/throw_errors.html'],
+  dl: ['DARTSLIVE: How to throw', 'https://dartslive.com/beginner/en/throwing'],
+  sz: ['Univ. Szeged: The dart stance', 'https://eta.bibl.u-szeged.hu/1272/2/indooroutdoor_eng/www.jgypk.hu/tamop13e/tananyag_html/indooroutdoor_eng/the_dart_stance.html'],
+  arx: ['Chen a kol. 2026: Toward Personalized Darts Training (arXiv)', 'https://arxiv.org/html/2604.01130v2'],
+  nasu: ['Nasu a kol. 2014: Two Types of Motor Strategy for Accurate Dart Throwing', 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3922883/'],
 };
 export function grade(k, v) {
   const M = METRICS[k];
@@ -46,7 +61,7 @@ export class Coach {
     this.swapN = sv(other) > sv(this.hand) + 0.25 ? (this.swapN || 0) + 1 : 0;
     if (this.swapN > 45 && !this.pend) { this.hand = other; this.swapN = 0; this.buf = []; this.onSwap && this.onSwap(other); }
     const S = SIDE[this.hand];
-    const s = p(S.s), e = p(S.e), w = p(S.w), h = p(S.h), n = p(NOSE);
+    const s = p(S.s), e = p(S.e), w = p(S.w), h = p(S.h), n = p(NOSE), fa = p(S.a), fb = p(S.b);
     const vis = Math.min(s.visibility ?? 1, e.visibility ?? 1, w.visibility ?? 1, h.visibility ?? 1);
     this.visible = vis > 0.4;
     if (!this.visible) return;
@@ -54,7 +69,7 @@ export class Coach {
     if (T < 10) return;
     this.T = this.T ? this.T * 0.95 + T * 0.05 : T;
     const prev = this.buf[this.buf.length - 1];
-    const f = { t, s: { ...s }, e: { ...e }, w: { ...w }, h: { ...h }, n: { ...n }, nv: n.visibility ?? 1, ang: angle(s, e, w), spd: 0 };
+    const f = { t, s: { ...s }, e: { ...e }, w: { ...w }, h: { ...h }, n: { ...n }, nv: n.visibility ?? 1, ang: angle(s, e, w), spd: 0, fa: { ...fa }, fb: { ...fb }, fv: Math.min(fa.visibility ?? 1, fb.visibility ?? 1) };
     if (prev && t > prev.t) f.spd = d2(w, prev.w) / this.T / ((t - prev.t) / 1000);
     this.buf.push(f);
     while (this.buf.length && this.buf[0].t < t - 2500) this.buf.shift();
@@ -88,26 +103,43 @@ export class Coach {
     const span = B.filter(q => q.t >= tCock - 200 && q.t <= tRel + 300);
     if (span.length < 4) return null;
     const after = B.filter(q => q.t >= tRel && q.t <= tRel + 400);
-    const maxDisp = (key, from) => Math.max(...span.map(q => d2(q[key], from[key]))) / T;
-    const m = {};
-    m.elbow = Math.hypot(rel.e.x - cock.e.x, Math.max(0, rel.e.y - cock.e.y)) / T;
-    const headOk = span.every(q => q.nv > 0.4);
-    m.head = headOk ? maxDisp('n', cock) : null;
-    m.body = Math.max(maxDisp('h', cock), 0.7 * maxDisp('s', cock));
-    m.follow = Math.max(...after.map(q => q.ang));
-    m.drop = (late.w.y - rel.w.y) / T;
-    const rp = { x: (rel.w.x - rel.s.x) / T, y: (rel.w.y - rel.s.y) / T };
-    // tempo = od začátku nápřahu (loket ještě o 20° víc natažený) po puštění
+    // stabilita kolem puštění (studie měří okno těsně před a po puštění)
+    const stab = B.filter(q => q.t >= tRel - 200 && q.t <= tRel + 200);
+    const maxDisp = (arr, key, from) => Math.max(...arr.map(q => d2(q[key], from[key]))) / T;
+    // začátek nápřahu = kdy loket začal opouštět úhel míření (85 % cesty z míření do nápřahu)
+    const pre = B.filter(q => q.t >= tCock - 800 && q.t < tCock);
+    const aim = pre.length ? Math.max(...pre.map(q => q.ang)) : cock.ang;
     let start = cock;
-    for (const q of B) if (q.t < tCock && q.ang >= cock.ang + 20) start = q;
+    for (const q of pre) if (q.ang >= cock.ang + 0.85 * (aim - cock.ang)) start = q;
+    const m = {};
+    const back = B.filter(q => q.t >= start.t && q.t <= tCock);
+    m.elbow = Math.max(back.length ? maxDisp(back, 'e', start) : 0, Math.hypot(rel.e.x - cock.e.x, Math.max(0, rel.e.y - cock.e.y)) / T);
+    const s0 = at(tRel - 200);
+    m.head = stab.every(q => q.nv > 0.4) ? maxDisp(stab, 'n', s0) : null;
+    m.body = Math.max(maxDisp(stab, 'h', s0), 0.7 * maxDisp(stab, 's', s0));
+    let ext = after[0];
+    for (const q of after) if (q.ang > ext.ang) ext = q;
+    m.follow = ext.ang;
+    m.reach = (ext.e.y - ext.s.y) / T;
+    m.drop = (late.w.y - rel.w.y) / T;
+    m.feet = span.every(q => q.fv > 0.4) ? Math.max(maxDisp(span, 'fa', span[0]), maxDisp(span, 'fb', span[0])) : null;
+    const dir = Math.sign(rel.w.x - cock.w.x) || 1; // směr k terči
+    m.lean = (rel.s.x - rel.h.x) * dir / T;
+    const backT = tCock - start.t, fwdT = tRel - tCock;
+    m.smooth = backT > 0 && fwdT > 0 ? backT / fwdT : null;
+    const rp = { x: (rel.w.x - rel.s.x) / T, y: (rel.w.y - rel.s.y) / T };
     const tempo = tRel - start.t, cockAng = cock.ang;
-    // stálost proti předchozím hodům (od 3. hodu)
-    const prev = this.throws.slice(-10);
+    // stálost proti vlastním hodům: odchylka / tvůj rozptyl (do 5 hodů pevný odhad rozptylu)
+    const prev = this.throws.slice(-12);
     if (prev.length >= 2) {
-      m.release = Math.hypot(rp.x - mean(prev.map(p => p.rp.x)), rp.y - mean(prev.map(p => p.rp.y)));
-      m.cock = Math.abs(cockAng - mean(prev.map(p => p.cockAng)));
-      const mt = mean(prev.map(p => p.tempo));
-      m.tempo = mt ? Math.abs(tempo - mt) / mt : null;
+      const sd = (a, floor, fix) => { if (a.length < 5) return fix; const mu = mean(a); return Math.max(floor, Math.sqrt(mean(a.map(x => (x - mu) ** 2)))); };
+      const dx = prev.map(q => q.rp.x), dy = prev.map(q => q.rp.y), mx = mean(dx), my = mean(dy);
+      const rd = prev.map(q => Math.hypot(q.rp.x - mx, q.rp.y - my));
+      m.release = Math.hypot(rp.x - mx, rp.y - my) / sd(rd, 0.04, 0.08);
+      const ca = prev.map(q => q.cockAng);
+      m.cock = Math.abs(cockAng - mean(ca)) / sd(ca, 4, 8);
+      const tp = prev.map(q => q.tempo), mt = mean(tp);
+      m.tempo = mt ? Math.abs(tempo - mt) / sd(tp, 0.08 * mt, 0.15 * mt) : null;
     }
     const g = {};
     for (const k of Object.keys(m)) { const x = grade(k, m[k]); if (x != null) g[k] = x; }

@@ -355,3 +355,10 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 .wof span { opacity: .65; } .wof b { font-size: 18px; }
 .womusic { margin-top: 18px; } .wonote { display: inline-flex; white-space: nowrap; gap: 6px; align-items: center; opacity: .6; font-size: 14px; }
 .wobtns { display: flex; gap: 10px; } .wobtns .btn { flex: 1; justify-content: center; }
+
+.ctip small { display: block; margin-top: 4px; font-size: 14px; font-weight: 400; opacity: .75; }
+.guide { margin: 14px 0; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.05); }
+.guide summary { font-weight: 700; cursor: pointer; }
+.gitem { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+.gitem small { opacity: .6; }
+.guide a { color: #ffd25e; }

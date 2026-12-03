@@ -5,7 +5,7 @@ import { solveH, apply } from './homography.js';
 import { GAMES, newGame, addDart, nextTurn, gameName, turnTotal, hint, renderScore, announce } from './games.js';
 import { saveGame, knownPlayers, playerStats, removeRecord, loadHistory, deletePlayer, renamePlayer, playerRecords, monthlyStats, headToHead, summarize, exportPlayer, importData, historyKeys, recordsMissing, forgetRecords, recordKey } from './stats.js';
 import { Friends, loadFriends } from './friends.js';
-import { Coach, METRICS } from './coach.js';
+import { Coach, METRICS, SOURCES } from './coach.js';
 import { introFor } from './walkon.js';
 import { mediaPut, mediaGet, mediaDel } from './media.js';
 import { loadPose, detectPose, drawPose } from './pose.js';
@@ -15,7 +15,7 @@ import { Link } from './net.js';
 import { SimWorld, SimCamera } from './sim.js';
 import { applyLens } from './lens.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 10';
+const VERSION = '3. 12. – 11';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -1131,6 +1131,13 @@ function renderCoach() {
     <div class="opt"><span>Kamera</span><div class="seg"><button class="${c.facing === 'user' ? 'sel' : ''}" data-act="coachcam" data-v="user">Přední</button><button class="${c.facing === 'environment' ? 'sel' : ''}" data-act="coachcam" data-v="environment">Zadní</button></div></div>
     <p class="help">Postav telefon <b>bokem k sobě, na stranu házející ruky</b>, 2–3 m daleko ve výšce hrudníku, ať je vidět celá postava i ruka nad hlavou. Kouč pozná každý hod, ohodnotí loket, hlavu, tělo, dotažení, bod puštění, nápřah a tempo a když se chyba opakuje, řekne, co změnit. Video zůstává v telefonu, nikam se neposílá.</p>
     <p class="help small">Telefon nemůže naráz snímat terč i tebe – při tréninku s koučem zapisuj skóre ručně, nebo terč snímá druhý telefon.</p>
+    <details class="guide"><summary>Jak správně házet (podle čeho kouč hodnotí)</summary>
+      <p class="help small">Posbíráno z trenérských webů a studií. Kouč kontroluje všechno, co jde poznat z kamery bokem. Úchop prstů a švih zápěstí kamera nepozná.</p>
+      ${Object.values(METRICS).map(M => `<div class="gitem"><b>${esc(M.name)}</b><span>${esc(M.tip)}</span><small>${esc(M.why)}</small></div>`).join('')}
+      <div class="gitem"><b>Postoj</b><span>Nohy zhruba na šířku ramen, přední noha (strana házející ruky) celou plochou na zemi, zadní může být na špičce.</span><small>Ramena i oko v jedné linii s cílem, stát bokem.</small></div>
+      <div class="gitem"><b>Puštění</b><span>Šipku pusť v nejrychlejším bodě pohybu, všemi prsty naráz, dlaň při nápřahu nahoru.</span><small>Bez švihu zápěstí letí šipka špičkou nahoru a padá vysoko.</small></div>
+      <p class="help small">Zdroje: ${Object.values(SOURCES).map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>
+    </details>
     <div id="chist"></div></div>`;
   const v = coachVideo(); document.getElementById('cvin').prepend(v);
   coachOut(); coachHist();
@@ -1185,7 +1192,7 @@ function coachOut() {
   if (!el) return;
   const r = c.last, S = c.coach && c.coach.summary();
   let h = '';
-  if (c.tip) h += `<div class="ctip ${c.tip.kind}">${esc(c.tip.text)}</div>`;
+  if (c.tip) h += `<div class="ctip ${c.tip.kind}">${esc(c.tip.text)}${c.tip.key ? `<small>${esc(METRICS[c.tip.key].why)}</small>` : ''}</div>`;
   if (r) h += `<h3>Hod ${r.n} · forma ${r.score} %</h3><div class="cms">${Object.keys(METRICS).filter(k => r.g[k] != null).map(k => `<div class="cm"><span>${METRICS[k].name}</span><b class="g${r.g[k]}">${GW[r.g[k]]}</b></div>`).join('')}</div>`;
   else if (c.running) h += `<p class="help center">Házej – po každém hodu tu uvidíš hodnocení.</p>`;
   if (S && S.throws > 1) h += `<h3>Trénink: ${S.throws} hodů · forma ${S.score} %</h3><div class="cms">${Object.entries(S.per).map(([k, p]) => `<div class="cm"><span>${METRICS[k].name}</span><span class="cbarw"><i style="width:${Math.round(p.good * 100)}%"></i></span><small>${Math.round(p.good * 100)} % dobře</small></div>`).join('')}</div>
