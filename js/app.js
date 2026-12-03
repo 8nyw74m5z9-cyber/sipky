@@ -9,6 +9,7 @@ import { Coach, METRICS, SOURCES } from './coach.js';
 import { introFor } from './walkon.js';
 import { SCHEMES, LOGOS, schemeOf, logoHTML, resizeLogo } from './brand.js';
 import { x01Call } from './caller.js';
+import { numEn, segments } from './numen.js';
 import { mediaPut, mediaGet, mediaDel } from './media.js';
 import { loadPose, detectPose, drawPose } from './pose.js';
 import { resultCard, statsCard, shareCanvas, shareJSON } from './share.js';
@@ -17,7 +18,7 @@ import { Link } from './net.js';
 import { SimWorld, SimCamera } from './sim.js';
 import { applyLens } from './lens.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 12';
+const VERSION = '3. 12. – 13';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -57,7 +58,7 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } },
 };
-const settings = Object.assign({ voice: true, sound: true, useCam: true, source: 'camera', deviceId: null, walkon: true, voiceURI: null, rate: 1.05, pitch: 1, caller: 'cs', comments: true, voiceEnURI: null, sounds: {} }, LS.get('sipky.settings', {}));
+const settings = Object.assign({ voice: true, sound: true, useCam: true, source: 'camera', deviceId: null, walkon: true, voiceURI: null, rate: 1.05, pitch: 1, caller: 'cs', comments: true, voiceEnURI: null, sounds: {}, numLang: 'en' }, LS.get('sipky.settings', {}));
 const saveSettings = () => LS.set('sipky.settings', settings);
 let cal = LS.get('sipky.cal', null);
 let setup = LS.get('sipky.setup', { type: 'x01', opts: {}, players: ['Hráč 1'] });
@@ -106,10 +107,16 @@ function utter(t, lang = 'cs') {
   u.rate = settings.rate || 1.05; u.pitch = settings.pitch || 1;
   return u;
 }
-function say(t, lang = 'cs') {
-  if (!settings.voice || !t || !window.speechSynthesis) return;
-  speechSynthesis.cancel(); speechSynthesis.speak(utter(t, lang));
+// řeč po kouscích: čísla anglicky (když je zapnuté), zbytek česky; vrací poslední promluvu
+function speakSegs(t, lang = 'cs', cancel = true) {
+  if (!settings.voice || !t || !window.speechSynthesis) return null;
+  const segs = lang === 'en' ? [{ t: String(t).replace(/\d+/g, m => numEn(+m)), lang: 'en' }] : segments(t, settings.numLang !== 'cs');
+  if (cancel) speechSynthesis.cancel();
+  let u = null;
+  for (const sg of segs) { u = utter(sg.t, sg.lang); speechSynthesis.speak(u); }
+  return u;
 }
+function say(t, lang = 'cs') { speakSegs(t, lang, true); }
 // vlastní zvuky událostí (180, leg, přes …) z IndexedDB
 const SOUND_EVENTS = [['180', '180'], ['140', '140 a víc'], ['100', '100 a víc'], ['highco', 'Zavření 100+'], ['leg', 'Vyhraný leg'], ['match', 'Vyhraný zápas'], ['bust', 'Přes']];
 const soundCache = new Map();
@@ -140,11 +147,11 @@ function callTurn(g, r) {
     playSound(c.event).then(okp => say(okp ? c.tail : c.text, lang));
     return;
   }
-  if (c.event === '180' && lang === 'en' && settings.voice && window.speechSynthesis) {
+  if (c.event === '180' && (lang === 'en' || settings.numLang !== 'cs') && settings.voice && window.speechSynthesis) {
     // dlouze protažené maximum jako v televizi
     speechSynthesis.cancel();
     const u = utter('One hundred... and eighty!', 'en'); u.rate = Math.max(0.6, (settings.rate || 1) * 0.72); u.pitch = Math.min(1.6, (settings.pitch || 1) * 1.15);
-    speechSynthesis.speak(u); if (c.tail) speechSynthesis.speak(utter(c.tail, 'en'));
+    speechSynthesis.speak(u); if (c.tail) speakSegs(c.tail, lang, false);
     return;
   }
   say(c.text, lang);
@@ -154,9 +161,10 @@ function sayWait(t) {
   return new Promise(res => {
     if (!settings.voice || !window.speechSynthesis) return setTimeout(res, 2500);
     let done = false; const fin = () => { if (!done) { done = true; res(); } };
-    const u = utter(t); u.onend = fin; u.onerror = fin;
-    setTimeout(fin, 2000 + t.length * 95 / (settings.rate || 1));
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
+    setTimeout(fin, 2500 + t.length * 100 / (settings.rate || 1));
+    const u = speakSegs(t, 'cs', true);
+    if (!u) return fin();
+    u.onend = fin; u.onerror = fin;
   });
 }
 if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => { if (typeof screen !== 'undefined' && screen === 'settings') renderSettings(); };
@@ -1296,8 +1304,9 @@ function renderSettings() {
     ${sw('voice', 'Hlásit skóre hlasem')}${sw('sound', 'Pípnutí při zásahu')}${sw('useCam', 'Počítat kamerou')}${sw('walkon', 'Nástupy hráčů (hudba a hlasatel)')}
     <h3>Volač a komentátor (X01)</h3>
     <div class="opt"><span>Volač</span><div class="seg"><button class="${settings.caller !== 'en' ? 'sel' : ''}" data-act="setv" data-k="caller" data-v="cs">Česky</button><button class="${settings.caller === 'en' ? 'sel' : ''}" data-act="setv" data-k="caller" data-v="en">Anglicky (jako v TV)</button></div></div>
+    ${settings.caller !== 'en' ? `<div class="opt"><span>Čísla říkat</span><div class="seg"><button class="${settings.numLang !== 'cs' ? 'sel' : ''}" data-act="setv" data-k="numLang" data-v="en">Anglicky</button><button class="${settings.numLang === 'cs' ? 'sel' : ''}" data-act="setv" data-k="numLang" data-v="cs">Česky</button></div></div>` : ''}
     ${sw('comments', 'Hlášky komentátora během hry')}
-    ${settings.caller === 'en' ? (() => {
+    ${settings.caller === 'en' || settings.numLang !== 'cs' ? (() => {
       const V = voices().filter(v => /^en/i.test(v.lang)), cur = pickVoice('en');
       if (!V.length) return '<p class="help small">V tomhle zařízení zatím není anglický hlas – na iPhonu ho stáhneš v Nastavení → Zpřístupnění → Předčítaný obsah → Hlasy → Angličtina.</p>';
       return `<div class="opt"><span>Anglický hlas</span><select id="vsel_en" class="vsel">${V.map(v => `<option value="${esc(v.voiceURI)}" ${cur && cur.voiceURI === v.voiceURI ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')}</select></div>
