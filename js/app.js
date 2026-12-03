@@ -30,7 +30,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 28';
+const VERSION = '3. 12. – 29';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -660,10 +660,7 @@ function renderHome() {
     <div class="menu">
       ${game && !game.over ? `<button class="btn primary" data-act="resume">${I.play}<span>Pokračovat · ${esc(gameName(game))}</span></button>` : ''}
       <button class="btn ${game && !game.over ? '' : 'primary'}" data-act="go" data-to="setup">${I.target}<span>Nová hra</span></button>
-      ${setup.type !== 'warmup' && GAMES[setup.type] ? `<button class="btn" data-act="warmup">${I.play}<span class="grow">Rozehrání a zápas</span><small class="ok">${esc(GAMES[setup.type].title.split(' (')[0])}</small></button>` : ''}
       <button class="btn" data-act="go" data-to="plan">${I.chart}<span class="grow">Tréninkový plán</span></button>
-      ${settings.useCam ? `<button class="btn" data-act="chkcheck">${I.eye}<span class="grow">Kontrola kamery</span>${(() => { const l = LS.get(CHK_KEY, null); return l && !l.skipped && Date.now() - l.t < CHK_EVERY ? '<small class="ok">zkontrolováno</small>' : ''; })()}</button>` : ''}
-      <button class="btn" data-act="go" data-to="season">${I.chart}<span class="grow">Sezóna</span>${seasonLeader() ? `<small class="ok">${esc(seasonLeader())}</small>` : ''}</button>
       <button class="btn" data-act="go" data-to="tour">${I.trophy}<span class="grow">Turnaj a liga</span>${loadTour() && !loadTour().done ? '<span class="ok">běží</span>' : ''}</button>
       <button class="btn" data-act="go" data-to="coach">${I.coach}<span class="grow">Trénink s koučem</span></button>
       <button class="btn" data-act="go" data-to="clips">${I.film}<span class="grow">Momenty (videa)</span>${loadClips().length ? `<span class="ok">${loadClips().length}</span>` : ''}</button>
@@ -671,6 +668,7 @@ function renderHome() {
       <button class="btn" data-act="go" data-to="link">${I.phone}<span class="grow">Druhý telefon</span>${link && link.connected ? '<span class="ok">připojeno</span>' : ''}</button>
       <button class="btn" data-act="go" data-to="friends">${I.users}<span class="grow">Kamarádi</span>${friendsBadge()}</button>
       <button class="btn" data-act="go" data-to="profiles">${I.user}<span class="grow">Profily a cíle</span>${loadProfiles().length ? `<span class="ok">${loadProfiles().length}</span>` : ''}</button>
+      <button class="btn" data-act="go" data-to="season">${I.chart}<span class="grow">Sezóna</span>${seasonLeader() ? `<small class="ok">${esc(seasonLeader())}</small>` : ''}</button>
       <div class="row" style="margin:0"><button class="btn" data-act="go" data-to="stats">${I.chart}<span>Statistiky</span></button><button class="btn" data-act="go" data-to="settings">${I.gear}<span>Nastavení</span></button></div>
     </div>
   </div>`;
@@ -1168,6 +1166,7 @@ async function renderCalib() {
     <div class="calwrap"><canvas id="calc"></canvas><div class="calmsg" id="calmsg">Spouštím kameru…</div></div>
     <div class="calstatus" id="calstatus"></div>
     <div class="row"><button class="btn primary" data-act="calauto">${I.target}<span>Najít terč automaticky</span></button></div>
+    ${settings.useCam && cal && !cal.fresh ? `<div class="row"><button class="btn" data-act="chkcheck">${I.eye}<span>Kontrola kamery (3 zkušební šipky)</span></button></div>` : ''}
     <p class="help">Vytáhni šipky a ťukni na <b>Najít terč automaticky</b>. Žlutá síť musí sedět na dráty terče a číslo <b>20</b> být u dvacítky – když je jinde, otoč síť šipkami. Jde to i ručně: přetáhni 5 bodů (průsečíky <b>vnějšího drátu double</b> s dráty <b>20|1, 6|10, 3|19, 11|14</b> a <b>střed bullu</b>) a ulož.</p>
     <div class="row"><button class="btn small" data-act="calrot" data-d="-36">↺ Otočit</button><button class="btn small" data-act="calrot" data-d="36">Otočit ↻</button></div>
     <div class="row"><button class="btn" data-act="calsave">Uložit kalibraci</button><button class="btn" data-act="calreset">Výchozí body</button><button class="btn" data-act="calempty">Terč je prázdný</button></div>
