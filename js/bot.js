@@ -1,11 +1,17 @@
 // Počítač jako soupeř: míří podle hry a hází s náhodným rozptylem podle úrovně.
 import { makeDart, regionCenter } from './board.js';
-import { hint } from './games.js';
+import { hint, GAMES } from './games.js';
 
 // úroveň = přibližný průměr na 3 šipky v X01; sigma = rozptyl v mm (nakalibrováno simulací)
 export const BOT_LEVELS = [[40, 'Začátečník'], [60, 'Hospodský'], [80, 'Ligový'], [100, 'Profík']];
-const SIGMA = { 40: 19.5, 60: 13.2, 80: 8.8, 100: 6.5 };
-export const BOT_RE = /^Počítač (\d+)$/;
+const SIGMA = { 25: 35, 30: 30, 35: 23, 40: 19.5, 60: 13.2, 80: 8.8, 100: 6.5 };
+// „Stín“ = soupeř hrající tvým průměrem z minulého měsíce (i s tvou typickou odchylkou od T20)
+export const BOT_RE = /^(?:Počítač|Stín .+) (\d+)$/;
+export const isGhost = n => /^Stín .+ \d+$/.test(n || '');
+export const ghostName = (name, lvl) => `Stín ${name} ${lvl}`;
+const GKEY = 'sipky.ghost';
+const ghosts = () => { try { return JSON.parse(localStorage.getItem(GKEY)) || {}; } catch { return {}; } };
+export function setGhost(name, bias) { const g = ghosts(); g[name] = bias; localStorage.setItem(GKEY, JSON.stringify(g)); }
 export const isBot = n => BOT_RE.test(n || '');
 export const botLevel = n => { const m = BOT_RE.exec(n || ''); return m ? +m[1] : 0; };
 export const botName = lvl => `Počítač ${lvl}`;
@@ -33,7 +39,8 @@ export function botAim(g) {
   const route = /([TD]?\d+|Bull)(?:\s|$)/.exec(h.replace(/^[^:]*:\s*/, ''));
   switch (g.type) {
     case 'x01': if (g.bullup) return [25, 2]; return p.opened === false ? [20, 2] : (p.score <= 170 && route ? lab(route[1]) : p.score > 60 || p.score < 2 ? [20, 3] : [p.score > 40 ? p.score - 32 : p.score % 2 ? 1 : p.score / 2, p.score > 40 ? 1 : p.score % 2 ? 1 : 2]);
-    case 'c121': case 'checkouts': return route ? lab(route[1]) : [20, 3];
+    case 'ttt': { const fr = g.own.map((o, i) => o == null ? i : -1).filter(i => i >= 0); const c = Math.random() < 0.3 ? fr[Math.floor(Math.random() * fr.length)] : GAMES.ttt.best(g, g.cur); const n = g.grid[c]; return n === 25 ? [25, 2] : [n, g.opts.need > 1 ? 3 : 1]; }
+    case 'c121': case 'checkouts': case 'catch40': return route ? lab(route[1]) : [20, 3];
     case 'cricket': case 'mickey': {
       const keys = g.type === 'cricket' ? [20, 19, 18, 17, 16, 15, 25] : [20, 19, 18, 17, 16, 15, 14, 13, 12, 'D', 'T', 'B'];
       const open = keys.find(k => (p.marks[k] || 0) < 3);
@@ -57,5 +64,6 @@ export function botAim(g) {
 export function botDart(g, rnd = Math.random) {
   const [n, m] = botAim(g), s = sigmaFor(botLevel(g.players[g.cur].name));
   const [x, y] = regionCenter(n, m || 1);
-  return makeDart(x + gauss(rnd) * s, y + gauss(rnd) * s, 'bot');
+  const b = isGhost(g.players[g.cur].name) && typeof localStorage !== 'undefined' ? ghosts()[g.players[g.cur].name] || [0, 0] : [0, 0];
+  return makeDart(x + b[0] + gauss(rnd) * s, y + b[1] + gauss(rnd) * s, 'bot');
 }

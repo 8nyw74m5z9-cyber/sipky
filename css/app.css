@@ -458,3 +458,35 @@ img.plogo { border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--p
 .rpt small { opacity: .7; text-align: right; } .rpt b { text-align: right; }
 .rpt.sel { border-color: rgba(255,210,94,.6); background: rgba(255,210,94,.12); } .rpt.co { color: #7dffa8; }
 .rg[data-act] { cursor: pointer; }
+
+/* sezóna */
+.seasonlead { display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 20px; background: linear-gradient(135deg, rgba(255, 196, 0, .16), rgba(255, 196, 0, .04)); border: 1px solid rgba(255, 196, 0, .3); margin: 10px 0 14px; }
+.seasonlead svg { width: 34px; height: 34px; color: #ffc400; flex: none; }
+.seasonlead small { display: block; color: var(--mut); font-size: 12px; }
+.seasonlead b { display: block; font-size: 22px; font-family: var(--round); }
+.seasonlead span { color: var(--mut); font-size: 13px; }
+.sc.season td:nth-child(1) { color: var(--faint); }
+.sc.h2hm td { font-size: 13px; }
+.sc.h2hm td.up { color: #4cd07d; }
+.sc.h2hm td.down { color: #ff6b6b; }
+.recs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.rec { padding: 12px; border-radius: 18px; background: rgba(255, 255, 255, .05); text-align: center; }
+.rec b { display: block; font-family: var(--round); font-size: 24px; }
+.rec span { display: block; font-size: 12px; color: var(--mut); }
+.rec small { display: block; font-size: 12px; color: var(--faint); margin-top: 2px; }
+/* rozbor po hře */
+.review { text-align: left; padding: 10px 14px; margin: 10px 0; border-radius: 16px; background: rgba(255, 255, 255, .06); font-size: 14px; }
+.review b { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--faint); }
+.review p { margin: 4px 0 0; }
+/* piškvorky */
+.ttt { margin: 4px auto 12px; border-collapse: separate; border-spacing: 6px; }
+.ttt td { width: 82px; height: 70px; border-radius: 16px; background: rgba(255, 255, 255, .06); text-align: center; vertical-align: middle; position: relative; font-family: var(--round); }
+.ttt td b { font-size: 22px; }
+.ttt td small { display: block; font-size: 11px; color: var(--mut); }
+.ttt td i { display: block; font-style: normal; font-size: 26px; font-weight: 800; line-height: 1; }
+.ttt td.own b { font-size: 13px; opacity: .6; }
+.ttt td.o0, .tsym.o0 { color: #ff5a5f; } .ttt td.o0 { background: rgba(255, 90, 95, .16); }
+.ttt td.o1, .tsym.o1 { color: #4aa8ff; } .ttt td.o1 { background: rgba(74, 168, 255, .16); }
+.ttt td.o2, .tsym.o2 { color: #4cd07d; } .ttt td.o2 { background: rgba(76, 208, 125, .16); }
+.ttt td.o3, .tsym.o3 { color: #ffc400; } .ttt td.o3 { background: rgba(255, 196, 0, .16); }
+.tsym { font-weight: 800; }

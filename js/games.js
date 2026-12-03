@@ -791,7 +791,119 @@ const warmup = {
   },
 };
 
-export const GAMES = { x01, cricket, atc, doubles, parchis, killer, c121, checkouts, bobs27, shanghai, halveit, scoring, golf, baseball, mickey, warmup };
+// ---------------- Catch 40 ----------------
+// Zavírání 61, 62 … 100: na každé číslo 6 šipek. Za 2 šipky 3 body, za 3 šipky 2 body, za 4–6 šipek 1 bod.
+const catch40 = {
+  name: g => `Catch 40${g.opts.n < 40 ? ` (61–${60 + g.opts.n})` : ''}`,
+  title: 'Catch 40 (zavírání 61–100)',
+  defaults: { n: 40, outMode: 'double' },
+  options: [{ key: 'n', label: 'Čísla', values: [[10, '61–70'], [20, '61–80'], [40, '61–100']] }, OPT_OUT],
+  init(g) { g.players.forEach(p => { p.target = 61; p.rem = 61; p.left = 6; p.score = 0; p.ok = 0; p.done = false; p.last = null; }); },
+  active: p => !p.done,
+  startTurn(g) { const p = g.players[g.cur]; p.turnStart = p.rem; p.last = null; },
+  next(g, p, ok) {
+    const used = 6 - p.left;
+    if (ok) { const pts = used <= 2 ? 3 : used === 3 ? 2 : 1; p.score += pts; p.ok++; p.last = `${p.target} zavřeno, ${pts} ${pts === 1 ? 'bod' : 'body'}`; }
+    else p.last = `${p.target} nezavřeno`;
+    p.target++; p.rem = p.target; p.left = 6;
+    if (p.target > 60 + g.opts.n) p.done = true;
+  },
+  dart(g, d, e) {
+    const p = g.players[g.cur], dbl = g.opts.outMode === 'double';
+    if (p.done) return { endTurn: true };
+    e.tgt = 'C' + p.target; e.rem = p.rem;
+    const nr = p.rem - dartValue(d);
+    p.left--;
+    if (nr < 0 || (dbl && nr === 1) || (nr === 0 && dbl && d.mult !== 2)) {
+      e.bust = true; e.hit = false; p.rem = p.turnStart;
+      p.left = Math.max(0, p.left - (2 - e.di));
+      if (p.left <= 0) this.next(g, p, false);
+      return { bust: true };
+    }
+    p.rem = nr;
+    if (nr === 0) { e.hit = true; this.next(g, p, true); return { endTurn: true }; }
+    if (p.left <= 0) { e.hit = false; this.next(g, p, false); return { endTurn: true }; }
+    return {};
+  },
+  turnEnd(g) { g.turns.push({ p: g.cur, darts: g.turn.length || 3 }); },
+  roundEnd(g) {
+    if (!g.players.every(p => p.done)) return;
+    g.over = true; let w = 0; g.players.forEach((p, i) => { if (p.score > g.players[w].score) w = i; }); g.winner = w;
+  },
+  announce(g, r) { const p = g.players[g.cur]; return p.last ? p.last : r.bust ? 'Přes' : `Zbývá ${p.rem}`; },
+  hint(g) {
+    const p = g.players[g.cur];
+    if (p.done) return 'Hotovo';
+    const c = checkout(p.rem, Math.min(g.turnDone ? 3 : 3 - g.turn.length, p.left), g.opts.outMode);
+    return `Cíl ${p.target}: ${c || 'zbývá ' + p.rem} · šipek ${p.left}`;
+  },
+  render(g) {
+    let h = '<table class="sc"><thead><tr><th>Hráč</th><th>Cíl</th><th>Zbývá</th><th>Šipek</th><th>Zavřeno</th><th>Body</th></tr></thead><tbody>';
+    g.players.forEach((p, i) => {
+      h += `<tr class="${i === g.cur ? 'cur' : ''}"><td class="nm">${esc(p.name)}</td><td class="big">${p.done ? '✓' : p.target}</td><td>${p.done ? '–' : p.rem}</td><td>${p.done ? '–' : p.left}</td><td>${p.ok}</td><td class="big">${p.score}</td></tr>`;
+    });
+    return h + `</tbody></table><div class="round">Za 2 šipky 3 body · za 3 šipky 2 body · za 4–6 šipek 1 bod</div>`;
+  },
+};
+
+// ---------------- Piškvorky ----------------
+// Mřížka 3×3 čísel (uprostřed bull). Zásahem obsadíš pole (jedno za kolo), vyhrává tři v řadě; plná mřížka bez řady = remíza.
+const TTT_LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+export const TTT_SYM = ['X', 'O', '△', '□', '◇', '☆', '+', '▽'];
+const tttLab = n => n === 25 ? 'Bull' : String(n);
+const ttt = {
+  name: g => `Piškvorky${g.opts.need > 1 ? ' (3 zásahy)' : ''}`,
+  title: 'Piškvorky na terči',
+  defaults: { need: 1 },
+  options: [{ key: 'need', label: 'Obsazení', values: [[1, 'Jeden zásah'], [3, 'Tři zásahy (double 2, triple 3)']] }],
+  init(g) {
+    const nums = shuffle([...Array(20)].map((_, i) => i + 1)).slice(0, 8);
+    g.grid = [...nums.slice(0, 4), 25, ...nums.slice(4)];
+    g.own = Array(9).fill(null);
+    g.cm = g.grid.map(() => g.players.map(() => 0)); // zásahy na pole po hráčích
+    g.players.forEach(p => { p.score = 0; });
+  },
+  line(g, who) { return TTT_LINES.find(l => l.every(c => g.own[c] === who)); },
+  dart(g, d, e) {
+    const c = g.grid.indexOf(d.seg);
+    if (c < 0 || g.own[c] != null || !d.mult) return {};
+    e.tgt = tttLab(d.seg); e.hit = true;
+    g.cm[c][g.cur] += g.opts.need > 1 ? d.mult : 1;
+    if (g.cm[c][g.cur] < g.opts.need) return {};
+    g.own[c] = g.cur; g.players[g.cur].score++;
+    if (this.line(g, g.cur)) { g.over = true; g.winner = g.cur; g.msg = 'Tři v řadě!'; return { gameWon: true }; }
+    if (g.own.every(o => o != null)) {
+      g.over = true; g.winner = null; g.msg = 'Remíza'; return { gameWon: true };
+    }
+    return { claimed: c, endTurn: true }; // za kolo jde obsadit jen jedno pole
+  },
+  turnEnd(g) { g.turns.push({ p: g.cur, darts: g.turn.length || 3 }); },
+  announce(g, r) { if (r.gameWon) return g.winner != null ? `Vítěz ${g.players[g.winner].name}` : 'Remíza'; return r.claimed != null ? `Obsazeno ${tttLab(g.grid[r.claimed])}` : ''; },
+  free(g) { return g.grid.filter((n, i) => g.own[i] == null); },
+  hint(g) { return `Obsaď jedno pole: ${this.free(g).map(tttLab).join(', ')}`; },
+  // nejlepší pole pro hráče: výhra, blok, střed, roh, cokoli
+  best(g, me) {
+    const free = i => g.own[i] == null;
+    const need = who => { for (const l of TTT_LINES) { const mine = l.filter(c => g.own[c] === who).length, fr = l.filter(free); if (mine === 2 && fr.length === 1) return fr[0]; } return -1; };
+    let c = need(me); if (c >= 0) return c;
+    for (let o = 0; o < g.players.length; o++) if (o !== me) { c = need(o); if (c >= 0) return c; }
+    if (free(4)) return 4;
+    c = [0, 2, 6, 8].find(free); if (c != null) return c;
+    return g.own.findIndex(o => o == null);
+  },
+  render(g) {
+    const cell = i => {
+      const o = g.own[i], m = g.cm[i];
+      const prog = g.opts.need > 1 && o == null ? `<small>${g.players.map((p, k) => m[k] ? `${TTT_SYM[k]}${m[k]}` : '').filter(Boolean).join(' ')}</small>` : '';
+      return `<td class="${o != null ? 'own o' + o : ''}"><b>${tttLab(g.grid[i])}</b>${o != null ? `<i>${TTT_SYM[o]}</i>` : prog}</td>`;
+    };
+    let h = `<table class="ttt">${[0, 1, 2].map(r => `<tr>${[0, 1, 2].map(k => cell(r * 3 + k)).join('')}</tr>`).join('')}</table>`;
+    h += '<table class="sc"><tbody>' + g.players.map((p, i) => `<tr class="${i === g.cur ? 'cur' : ''}"><td class="nm"><span class="tsym o${i}">${TTT_SYM[i]}</span> ${esc(p.name)}</td><td class="big">${p.score}</td></tr>`).join('') + '</tbody></table>';
+    return h;
+  },
+};
+
+export const GAMES = { x01, cricket, atc, doubles, parchis, killer, c121, checkouts, bobs27, shanghai, halveit, scoring, golf, baseball, mickey, catch40, ttt, warmup };
 
 // ---------------- společná logika tahů ----------------
 const isActive = (g, p) => { const E = GAMES[g.type]; return E.active ? E.active(p) : true; };

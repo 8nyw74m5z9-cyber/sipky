@@ -142,3 +142,18 @@ Po hře tlačítko Záznam, nebo ve statistikách klepni na hru v seznamu posled
 
 ## Ladění kamery
 Nastavení → Ladění kamery (zapnuto): když opravíš špatně spočítanou šipku, uloží se snímek. Po pár hrách dej Exportovat a soubor pošli – podle něj se doladí rozpoznávání.
+
+## Sezóna
+Úvodní obrazovka → Sezóna: kdo vede tento měsíc (hráč měsíce), minulý měsíc, rok nebo celkem; vzájemná bilance a rekordy. Počítají se zápasy aspoň dvou lidí.
+
+## Stín – ty z minulého měsíce
+Nová hra → „+ Stín Jméno (průměr)“: soupeř hraje tvým průměrem z minulého měsíce. Když ho porazíš, zlepšuješ se.
+
+## Rozbor po hře
+Na konci hry se ukáže a vyvolávač řekne, co dnes nešlo (např. Double 16) a co zkusit místo toho. Vypnout: Nastavení → Rozbor po hře hlasem.
+
+## Catch 40
+Zavíráš čísla 61 až 100, na každé 6 šipek. Zavřeno 2 šipkami = 3 body, 3 šipkami = 2 body, 4–6 šipkami = 1 bod.
+
+## Piškvorky na terči
+Mřížka 3×3 čísel, uprostřed bull. Zásahem čísla obsadíš pole (jedno za kolo). Kdo má první tři v řadě, vyhrál. Varianta „Tři zásahy“: double = 2, triple = 3.

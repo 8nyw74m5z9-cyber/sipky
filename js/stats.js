@@ -280,3 +280,43 @@ export function dartSetStats(name) {
 }
 
 export const recordByDate = d => loadHistory().find(r => r.date === d) || null;
+
+// sezóna: tabulka zápasů (aspoň 2 hráči) za období, vzájemné výhry a rekordy s držitelem
+export function seasonStats(from, to = Infinity, skip = () => false) {
+  const rows = new Map(), h2h = {}, rec = {};
+  const row = n => { if (!rows.has(n)) rows.set(n, { name: n, games: 0, w: 0, l: 0, pts: 0, d: 0, t180: 0, hiCo: 0, hiTurn: 0, bestLeg: null }); return rows.get(n); };
+  const put = (k, v, name, d, lower = false) => { if (v == null || !isFinite(v) || v <= 0) return; if (!rec[k] || (lower ? v < rec[k].v : v > rec[k].v)) rec[k] = { v, name, d }; };
+  for (const r of loadHistory()) {
+    if (r.date < from || r.date >= to || !r.sum || r.players.length < 2) continue;
+    const ps = r.players.filter(n => !skip(n) && r.sum[n]);
+    for (const n of ps) {
+      const s = r.sum[n], o = row(n);
+      o.games++; if (r.winner === n) o.w++; else if (r.winner) o.l++;
+      if (r.type === 'x01') {
+        o.pts += s.points || 0; o.d += s.tDarts || 0; o.t180 += s.t180 || 0;
+        o.hiCo = Math.max(o.hiCo, s.hiCo || 0); o.hiTurn = Math.max(o.hiTurn, s.hiTurn || 0);
+        if (s.bestLeg && (!o.bestLeg || s.bestLeg < o.bestLeg)) o.bestLeg = s.bestLeg;
+        if (s.tDarts >= 9) put('avg', s.points / s.tDarts * 3, n, r.date);
+        put('hiTurn', s.hiTurn, n, r.date); put('hiCo', s.hiCo, n, r.date); put('bestLeg', s.bestLeg, n, r.date, true);
+      }
+    }
+    if (r.winner && ps.includes(r.winner)) for (const o of ps) if (o !== r.winner) { const k = r.winner + '\u0001' + o; h2h[k] = (h2h[k] || 0) + 1; }
+  }
+  const list = [...rows.values()].map(o => ({ ...o, pct: o.games ? o.w / o.games * 100 : 0, avg: o.d ? o.pts / o.d * 3 : null }))
+    .sort((a, b) => b.w - a.w || b.pct - a.pct || (b.avg || 0) - (a.avg || 0));
+  return { rows: list, h2h, rec };
+}
+
+// průměr X01 z minulého kalendářního měsíce (záloha: posledních 30 dní) – pro „stín“
+export function lastMonthAvg(name) {
+  const n = new Date(), a = new Date(n.getFullYear(), n.getMonth() - 1, 1).getTime(), b = new Date(n.getFullYear(), n.getMonth(), 1).getTime(), c = Date.now() - 30 * 864e5;
+  let p1 = 0, d1 = 0, p2 = 0, d2 = 0;
+  for (const r of loadHistory()) {
+    const s = r.type === 'x01' && r.sum && r.sum[name]; if (!s) continue;
+    if (r.date >= a && r.date < b) { p1 += s.points || 0; d1 += s.tDarts || 0; }
+    if (r.date >= c) { p2 += s.points || 0; d2 += s.tDarts || 0; }
+  }
+  if (d1 >= 60) return { avg: p1 / d1 * 3, label: 'minulý měsíc' };
+  if (d2 >= 60) return { avg: p2 / d2 * 3, label: 'posledních 30 dní' };
+  return null;
+}
