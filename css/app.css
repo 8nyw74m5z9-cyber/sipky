@@ -321,3 +321,19 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 .fdot.on { background: #3ccf6e; box-shadow: 0 0 8px #3ccf6e; }
 .menu .dim { opacity: .55; }
 .myname { max-width: 170px; min-width: 0; font: inherit; font-size: 16px; color: #fff; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); border-radius: 10px; padding: 8px 10px; }
+
+.cvbox { position: relative; width: 100%; aspect-ratio: 3 / 4; max-height: 56dvh; margin: 0 auto 10px; background: #000; border-radius: 18px; overflow: hidden; }
+.cvin { position: absolute; inset: 0; }
+.cvin.mirror { transform: scaleX(-1); }
+.cvin video, .cvin canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.cvmsg { position: absolute; left: 10px; right: 10px; bottom: 10px; padding: 7px 10px; border-radius: 12px; background: rgba(0,0,0,.6); text-align: center; font-size: 15px; }
+.cvmsg:empty { display: none; }
+.ctip { margin: 10px 0; padding: 12px 14px; border-radius: 14px; font-size: 19px; font-weight: 700; background: rgba(255,107,107,.14); border: 1px solid rgba(255,107,107,.45); }
+.ctip.good { background: rgba(60,207,110,.14); border-color: rgba(60,207,110,.45); }
+.cms { display: grid; gap: 2px; }
+.cm { display: flex; align-items: center; gap: 10px; padding: 7px 2px; border-bottom: 1px solid rgba(255,255,255,.07); }
+.cm > span:first-child { flex: 1; }
+.cm small { width: 78px; text-align: right; opacity: .7; }
+.cbarw { width: 90px; height: 7px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
+.cbarw i { display: block; height: 100%; background: #3ccf6e; }
+.g2 { color: #3ccf6e; } .g1 { color: #ffd25e; } .g0 { color: #ff6b6b; }

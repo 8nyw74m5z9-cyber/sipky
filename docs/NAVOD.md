@@ -47,3 +47,10 @@ Statistiky → vybrat hráče a **Období** (týden, měsíc, rok, vše). Dole r
 - Pak se při každém otevření aplikace odehrané hry vymění samy; po dohrané hře se nová hra pošle hned, pokud má kamarád aplikaci otevřenou.
 - Tři telefony: spáruj každý s každým. Každý má svoje profily a statistiky, cizí hry vidí ve Statistikách.
 - Ve Statistikách pak vidíš i kamarády a vzájemné bilance.
+
+## Trénink s koučem
+- Domů → **Trénink s koučem**. Telefon postav bokem k sobě, na stranu házející ruky, 2–3 m daleko ve výšce hrudníku, aby byla vidět celá postava i ruka nad hlavou.
+- **Spustit kouče** – poprvé se stáhne rozpoznání postavy (pár MB), pak to jede i bez čekání.
+- Po každém hodu uvidíš hodnocení (dobře / ujde / oprav). Když se chyba opakuje, kouč řekne nahlas, co změnit.
+- **Ukončit trénink** uloží souhrn (od 3 hodů); dole jsou minulé tréninky a jak se forma mění.
+- Telefon nemůže zároveň snímat terč – skóre zapisuj ručně, nebo terč snímá druhý telefon.

@@ -5,13 +5,15 @@ import { solveH, apply } from './homography.js';
 import { GAMES, newGame, addDart, nextTurn, gameName, turnTotal, hint, renderScore, announce } from './games.js';
 import { saveGame, knownPlayers, playerStats, removeRecord, loadHistory, deletePlayer, renamePlayer, playerRecords, monthlyStats, headToHead, summarize, exportPlayer, importData, historyKeys, recordsMissing, forgetRecords, recordKey } from './stats.js';
 import { Friends, loadFriends } from './friends.js';
+import { Coach, METRICS } from './coach.js';
+import { loadPose, detectPose, drawPose } from './pose.js';
 import { resultCard, statsCard, shareCanvas, shareJSON } from './share.js';
 import { loadProfiles, addProfile, updateProfile, deleteProfile, profileByName, GOAL_TYPES, COLORS, goalState, goalText, fmtValue, checkGoals } from './profiles.js';
 import { Link } from './net.js';
 import { SimWorld, SimCamera } from './sim.js';
 import { applyLens } from './lens.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 8';
+const VERSION = '3. 12. – 9';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -42,6 +44,7 @@ const I = {
   user: ic('<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c1.2-4 4.2-6 7.5-6s6.3 2 7.5 6"/>'),
   trash: ic('<path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/>'),
   users: ic('<circle cx="9" cy="8.5" r="3.3"/><path d="M2.5 20c1-3.6 3.6-5.4 6.5-5.4s5.5 1.8 6.5 5.4"/><path d="M15.5 5.6a3.2 3.2 0 0 1 0 6M17.5 14.9c2 .7 3.3 2.4 4 5.1"/>'),
+  coach: ic('<circle cx="9" cy="4.8" r="2.2"/><path d="M9 7.5v7l-2.5 6.5M9 14.5l3 6.5M9 9.5l4.5-2.5 3-4"/><path d="M17 3l4 0"/>'),
   share: ic('<path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M6 11H5v10h14V11h-1"/>'),
 };
 
@@ -291,6 +294,7 @@ function startGame(type, players, opts) {
 // ---------- navigace ----------
 function go(s) {
   if (screen === 'calib' && s !== 'calib') stopCalibLoop();
+  if (screen === 'coach' && s !== 'coach') coachStop();
   screen = s;
   if (s === 'game') { keepAwake(true); if (settings.useCam && role === 'main') startDetection(); }
   else if (s === 'calib') { /* spouští se v render */ }
@@ -301,7 +305,7 @@ function go(s) {
 
 function render() {
   if (role === 'camera' && screen !== 'link' && screen !== 'calib') screen = 'calib';
-  ({ home: renderHome, setup: renderSetup, game: renderGame, calib: renderCalib, stats: renderStats, link: renderLink, settings: renderSettings, profiles: renderProfiles, friends: renderFriends })[screen]();
+  ({ home: renderHome, setup: renderSetup, game: renderGame, calib: renderCalib, stats: renderStats, link: renderLink, settings: renderSettings, profiles: renderProfiles, friends: renderFriends, coach: renderCoach })[screen]();
 }
 
 // ---------- domů ----------
@@ -312,6 +316,7 @@ function renderHome() {
     <div class="menu">
       ${game && !game.over ? `<button class="btn primary" data-act="resume">${I.play}<span>Pokračovat · ${esc(gameName(game))}</span></button>` : ''}
       <button class="btn ${game && !game.over ? '' : 'primary'}" data-act="go" data-to="setup">${I.target}<span>Nová hra</span></button>
+      <button class="btn" data-act="go" data-to="coach">${I.coach}<span class="grow">Trénink s koučem</span></button>
       <button class="btn" data-act="go" data-to="calib">${I.camera}<span class="grow">Kamera a kalibrace</span>${calOk ? `<span class="ok">${I.check}</span>` : '<span class="warn">nastavit</span>'}</button>
       <button class="btn" data-act="go" data-to="link">${I.phone}<span class="grow">Druhý telefon</span>${link && link.connected ? '<span class="ok">připojeno</span>' : ''}</button>
       <button class="btn" data-act="go" data-to="friends">${I.users}<span class="grow">Kamarádi</span>${friendsBadge()}</button>
@@ -1010,6 +1015,117 @@ function renderFriends() {
   app.innerHTML = h;
 }
 
+// ---------- trénink s koučem (selfie kamera sleduje techniku hodu) ----------
+const coachSt = { hand: LS.get('sipky.coachHand', 'R'), facing: LS.get('sipky.coachCam', 'user'), running: false, name: null, last: null, tip: null, coach: null, stream: null, raf: 0, msg: '' };
+let coachVid = null;
+const GW = ['oprav', 'ujde', 'dobře'];
+function coachVideo() {
+  if (!coachVid) { coachVid = document.createElement('video'); coachVid.muted = true; coachVid.playsInline = true; coachVid.setAttribute('playsinline', ''); coachVid.autoplay = true; }
+  return coachVid;
+}
+function renderCoach() {
+  const c = coachSt, names = loadProfiles().map(p => p.name);
+  if (!c.name) c.name = names[0] || myName();
+  app.innerHTML = `<div class="page coach"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Trénink s koučem</h2></header>
+    <div class="cvbox"><div class="cvin ${c.facing === 'user' ? 'mirror' : ''}" id="cvin"><canvas id="ccan"></canvas></div><div class="cvmsg" id="cvmsg">${esc(c.msg || (c.running ? '' : 'Kouč je vypnutý'))}</div></div>
+    <button class="btn ${c.running ? '' : 'primary'}" data-act="${c.running ? 'coachstop' : 'coachstart'}">${c.running ? 'Ukončit trénink' : 'Spustit kouče'}</button>
+    <div id="cout"></div>
+    <h3>Nastavení</h3>
+    ${names.length > 1 ? `<div class="chips">${names.map(n => `<button class="chip ${n === c.name ? 'sel' : ''}" data-act="coachname" data-name="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}
+    <div class="opt"><span>Házející ruka</span><div class="seg"><button class="${c.hand === 'R' ? 'sel' : ''}" data-act="coachhand" data-v="R">Pravá</button><button class="${c.hand === 'L' ? 'sel' : ''}" data-act="coachhand" data-v="L">Levá</button></div></div>
+    <div class="opt"><span>Kamera</span><div class="seg"><button class="${c.facing === 'user' ? 'sel' : ''}" data-act="coachcam" data-v="user">Přední</button><button class="${c.facing === 'environment' ? 'sel' : ''}" data-act="coachcam" data-v="environment">Zadní</button></div></div>
+    <p class="help">Postav telefon <b>bokem k sobě, na stranu házející ruky</b>, 2–3 m daleko ve výšce hrudníku, ať je vidět celá postava i ruka nad hlavou. Kouč pozná každý hod, ohodnotí loket, hlavu, tělo, dotažení, bod puštění, nápřah a tempo a když se chyba opakuje, řekne, co změnit. Video zůstává v telefonu, nikam se neposílá.</p>
+    <p class="help small">Telefon nemůže naráz snímat terč i tebe – při tréninku s koučem zapisuj skóre ručně, nebo terč snímá druhý telefon.</p>
+    <div id="chist"></div></div>`;
+  const v = coachVideo(); document.getElementById('cvin').prepend(v);
+  coachOut(); coachHist();
+}
+function coachMsg(t) { coachSt.msg = t; const el = document.getElementById('cvmsg'); if (el) { el.textContent = t; el.style.display = t ? '' : 'none'; } }
+async function coachStart() {
+  const c = coachSt, v = coachVideo();
+  coachMsg('Spouštím kameru…');
+  try {
+    stopCamera();
+    c.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: c.facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
+    v.srcObject = c.stream; await v.play().catch(() => { });
+    coachMsg('Načítám rozpoznání postavy… (poprvé chvíli trvá)');
+    await loadPose();
+  } catch (e) { coachStop(); coachMsg(''); toast(e && e.name === 'NotAllowedError' ? 'Kamera není povolená – povol ji pro Safari / Šipky' : e && e.name ? 'Kameru nejde spustit' : (e.message || 'Kameru nejde spustit'), 4000); renderCoach(); return; }
+  c.coach = new Coach({ hand: c.hand, onThrow: coachThrow });
+  c.coach.onSwap = h => { c.hand = h; toast(`Sleduji ${h === 'R' ? 'pravou' : 'levou'} ruku – tu vidím líp`); };
+  c.running = true; c.last = null; c.tip = null; c.msg = '';
+  keepAwake(true); renderCoach(); coachLoop();
+}
+function coachLoop() {
+  const c = coachSt, v = coachVideo();
+  if (!c.running) return;
+  c.raf = requestAnimationFrame(coachLoop);
+  if (v.currentTime === c.vt) return;
+  c.vt = v.currentTime;
+  const now = performance.now(), P = detectPose(v, now);
+  const cv = document.getElementById('ccan');
+  if (cv) {
+    if (cv.width !== v.videoWidth) { cv.width = v.videoWidth; cv.height = v.videoHeight; }
+    const ctx = cv.getContext('2d'); ctx.clearRect(0, 0, cv.width, cv.height);
+    if (c.last && now - c.last.t < 2500 && c.last.trail.length > 1) {
+      ctx.strokeStyle = c.last.score >= 80 ? '#3ccf6e' : c.last.score >= 55 ? '#ffd25e' : '#ff6b6b'; ctx.lineWidth = 5; ctx.setLineDash([10, 8]);
+      ctx.beginPath(); c.last.trail.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); ctx.setLineDash([]);
+    }
+    if (P) drawPose(ctx, P, c.hand);
+  }
+  if (P) c.coach.push(now, P);
+  const want = !P ? 'Nevidím tě – ustup, ať jsi celý v záběru' : !c.coach.visible ? 'Nevidím házející ruku – dej telefon na její stranu' : '';
+  if (want !== c.msg) coachMsg(want);
+}
+function coachThrow(r) {
+  const c = coachSt;
+  c.last = r;
+  const a = c.coach.advice();
+  if (a) { c.tip = a; if (settings.voice) say(a.text); else beep(a.kind === 'good' ? 1320 : 660, 0.1); }
+  else if (settings.sound) beep(990, 0.05);
+  coachOut();
+}
+function coachOut() {
+  const el = document.getElementById('cout'), c = coachSt;
+  if (!el) return;
+  const r = c.last, S = c.coach && c.coach.summary();
+  let h = '';
+  if (c.tip) h += `<div class="ctip ${c.tip.kind}">${esc(c.tip.text)}</div>`;
+  if (r) h += `<h3>Hod ${r.n} · forma ${r.score} %</h3><div class="cms">${Object.keys(METRICS).filter(k => r.g[k] != null).map(k => `<div class="cm"><span>${METRICS[k].name}</span><b class="g${r.g[k]}">${GW[r.g[k]]}</b></div>`).join('')}</div>`;
+  else if (c.running) h += `<p class="help center">Házej – po každém hodu tu uvidíš hodnocení.</p>`;
+  if (S && S.throws > 1) h += `<h3>Trénink: ${S.throws} hodů · forma ${S.score} %</h3><div class="cms">${Object.entries(S.per).map(([k, p]) => `<div class="cm"><span>${METRICS[k].name}</span><span class="cbarw"><i style="width:${Math.round(p.good * 100)}%"></i></span><small>${Math.round(p.good * 100)} % dobře</small></div>`).join('')}</div>
+    ${S.worst ? `<p class="help">Nejčastěji: <b>${METRICS[S.worst].name.toLowerCase()}</b> – ${esc(METRICS[S.worst].tip)}</p>` : ''}`;
+  el.innerHTML = h;
+}
+function coachHist() {
+  const el = document.getElementById('chist');
+  if (!el) return;
+  const H = LS.get('sipky.coach', []).filter(s => s.name === coachSt.name).slice(-10).reverse();
+  if (!H.length) { el.innerHTML = ''; return; }
+  el.innerHTML = `<h3>Minulé tréninky · ${esc(coachSt.name)}</h3><div class="recent">${H.map((s, i) => {
+    const prev = H[i + 1], d = prev ? s.score - prev.score : 0;
+    return `<div class="rg"><span>${fmtD(s.date)} · ${s.throws} hodů${s.worst ? ' · ' + METRICS[s.worst].name.toLowerCase() : ''}</span><span>forma ${s.score} %${prev && d ? ` <small class="${d > 0 ? 'g2' : 'g0'}">${d > 0 ? '+' : ''}${d}</small>` : ''}</span></div>`;
+  }).join('')}</div>`;
+}
+function coachStop() {
+  const c = coachSt;
+  cancelAnimationFrame(c.raf);
+  if (c.running && c.coach) {
+    const S = c.coach.summary();
+    if (S && S.throws >= 3) {
+      const H = LS.get('sipky.coach', []);
+      H.push({ date: Date.now(), name: c.name, hand: c.hand, throws: S.throws, score: S.score, worst: S.worst, per: Object.fromEntries(Object.entries(S.per).map(([k, p]) => [k, Math.round(p.good * 100)])) });
+      LS.set('sipky.coach', H.slice(-300));
+      toast(`Trénink uložen: ${S.throws} hodů, forma ${S.score} %`);
+    }
+  }
+  c.running = false;
+  if (c.stream) c.stream.getTracks().forEach(t => t.stop());
+  c.stream = null;
+  if (coachVid) coachVid.srcObject = null;
+  keepAwake(false);
+}
+
 // ---------- druhý telefon ----------
 function renderLink() {
   const isHost = link && link.role === 'host';
@@ -1039,6 +1155,11 @@ function renderSettings() {
 // ---------- akce ----------
 const actions = {
   go: el => go(el.dataset.to),
+  coachstart: () => coachStart(),
+  coachstop: () => { coachStop(); coachSt.msg = ''; renderCoach(); },
+  coachhand: el => { coachSt.hand = el.dataset.v; LS.set('sipky.coachHand', coachSt.hand); if (coachSt.coach) coachSt.coach.hand = coachSt.hand; renderCoach(); },
+  coachcam: el => { const run = coachSt.running; coachSt.facing = el.dataset.v; LS.set('sipky.coachCam', coachSt.facing); if (run) { coachStop(); coachStart(); } else renderCoach(); },
+  coachname: el => { coachSt.name = el.dataset.name; renderCoach(); },
   frcode: async () => { pairMsg = ''; try { await setupFriends().pairHost(); } catch (e) { pairMsg = e.message; } renderFriends(); },
   frcancel: () => { if (friends) friends.stopPair(); pairMsg = ''; renderFriends(); },
   frjoin: async () => {
@@ -1214,7 +1335,7 @@ document.addEventListener('input', e => {
 if (loadFriends().length && !new URLSearchParams(location.search).has('demo')) setupFriends().start().catch(() => { });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && loadFriends().length) setupFriends().start().catch(() => { }); });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => { });
-window.__sipky = { get game() { return game; }, get friends() { return friends; }, pushLastGame, get cam() { return cam; }, get sim() { return simWorld; }, actions };
+window.__sipky = { get game() { return game; }, get friends() { return friends; }, pushLastGame, coachSt, coachThrow, get cam() { return cam; }, get sim() { return simWorld; }, actions };
 
 // ---------- ukázkový režim pro náhledy (?demo=home|game|cricket|menu|stats|calib|win) ----------
 function demoThrow(aim, sigma, rnd) {
