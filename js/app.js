@@ -29,7 +29,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 30';
+const VERSION = '3. 12. – 31';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -2342,6 +2342,16 @@ function addHapLayers(root) {
     const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); i.className = 'haplayer'; i.tabIndex = -1; i.setAttribute('aria-hidden', 'true');
     if (getComputedStyle(b).position === 'static') b.style.position = 'relative';
     b.appendChild(i);
+  }
+  // terč: přepínač přes celý terč, klepnutí se pak předá terči se stejnými souřadnicemi
+  for (const svg of root.querySelectorAll('svg#gboard:not([data-hap]), svg#chkboard:not([data-hap])')) {
+    svg.dataset.hap = '1';
+    const wrap = svg.parentElement; if (!wrap) continue;
+    if (getComputedStyle(wrap).position === 'static') wrap.style.position = 'relative';
+    const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); i.className = 'haplayer hapboard'; i.tabIndex = -1; i.setAttribute('aria-hidden', 'true');
+    const place = () => { const a = wrap.getBoundingClientRect(), r = svg.getBoundingClientRect(); Object.assign(i.style, { left: r.left - a.left + 'px', top: r.top - a.top + 'px', width: r.width + 'px', height: r.height + 'px', inset: 'auto' }); };
+    i.addEventListener('click', ev => { ev.stopPropagation(); svg.dispatchEvent(new MouseEvent('click', { clientX: ev.clientX, clientY: ev.clientY, bubbles: false })); });
+    wrap.appendChild(i); place(); requestAnimationFrame(place);
   }
 }
 // vypnutá haptika = neviditelné přepínače pryč, zapnutá = znovu přidat
