@@ -7,6 +7,8 @@ import { saveGame, knownPlayers, playerStats, removeRecord, loadHistory, deleteP
 import { Friends, loadFriends } from './friends.js';
 import { Coach, METRICS, SOURCES } from './coach.js';
 import { introFor } from './walkon.js';
+import { SCHEMES, LOGOS, schemeOf, logoHTML, resizeLogo } from './brand.js';
+import { x01Call } from './caller.js';
 import { mediaPut, mediaGet, mediaDel } from './media.js';
 import { loadPose, detectPose, drawPose } from './pose.js';
 import { resultCard, statsCard, shareCanvas, shareJSON } from './share.js';
@@ -15,7 +17,7 @@ import { Link } from './net.js';
 import { SimWorld, SimCamera } from './sim.js';
 import { applyLens } from './lens.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 11';
+const VERSION = '3. 12. – 12';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -55,7 +57,7 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } },
 };
-const settings = Object.assign({ voice: true, sound: true, useCam: true, source: 'camera', deviceId: null, walkon: true, voiceURI: null, rate: 1.05, pitch: 1 }, LS.get('sipky.settings', {}));
+const settings = Object.assign({ voice: true, sound: true, useCam: true, source: 'camera', deviceId: null, walkon: true, voiceURI: null, rate: 1.05, pitch: 1, caller: 'cs', comments: true, voiceEnURI: null, sounds: {} }, LS.get('sipky.settings', {}));
 const saveSettings = () => LS.set('sipky.settings', settings);
 let cal = LS.get('sipky.cal', null);
 let setup = LS.get('sipky.setup', { type: 'x01', opts: {}, players: ['Hráč 1'] });
@@ -93,19 +95,59 @@ function beep(freq = 880, dur = 0.08) {
 }
 // hlas: vybraný v nastavení (jinak první český), rychlost a výška
 const voices = () => window.speechSynthesis ? speechSynthesis.getVoices() : [];
-function pickVoice() {
-  const V = voices();
-  return V.find(v => v.voiceURI === settings.voiceURI) || V.find(v => v.lang && v.lang.toLowerCase().startsWith('cs')) || null;
+function pickVoice(lang = 'cs') {
+  const V = voices(), uri = lang === 'en' ? settings.voiceEnURI : settings.voiceURI;
+  const by = re => V.find(v => re.test(v.lang || ''));
+  return V.find(v => v.voiceURI === uri && (lang === 'en' ? /^en/i : /^cs/i).test(v.lang)) || (lang === 'en' ? by(/^en[-_]GB/i) || by(/^en/i) : by(/^cs/i)) || null;
 }
-function utter(t) {
-  const u = new SpeechSynthesisUtterance(t), v = pickVoice();
-  u.lang = v ? v.lang : 'cs-CZ'; if (v) u.voice = v;
+function utter(t, lang = 'cs') {
+  const u = new SpeechSynthesisUtterance(t), v = pickVoice(lang);
+  u.lang = v ? v.lang : lang === 'en' ? 'en-GB' : 'cs-CZ'; if (v) u.voice = v;
   u.rate = settings.rate || 1.05; u.pitch = settings.pitch || 1;
   return u;
 }
-function say(t) {
+function say(t, lang = 'cs') {
   if (!settings.voice || !t || !window.speechSynthesis) return;
-  speechSynthesis.cancel(); speechSynthesis.speak(utter(t));
+  speechSynthesis.cancel(); speechSynthesis.speak(utter(t, lang));
+}
+// vlastní zvuky událostí (180, leg, přes …) z IndexedDB
+const SOUND_EVENTS = [['180', '180'], ['140', '140 a víc'], ['100', '100 a víc'], ['highco', 'Zavření 100+'], ['leg', 'Vyhraný leg'], ['match', 'Vyhraný zápas'], ['bust', 'Přes']];
+const soundCache = new Map();
+async function playSound(key) {
+  if (!settings.sounds || !settings.sounds[key] || !actx) return false;
+  let buf = soundCache.get(key);
+  if (!buf) {
+    const blob = await mediaGet('snd:' + key);
+    if (!blob) return false;
+    buf = await actx.decodeAudioData(await blob.arrayBuffer()).catch(() => null);
+    if (!buf) return false;
+    soundCache.set(key, buf);
+  }
+  if (actx.state === 'suspended') await actx.resume().catch(() => { });
+  return new Promise(res => {
+    const s = actx.createBufferSource(); s.buffer = buf; s.connect(actx.destination);
+    s.onended = () => res(true); s.start();
+    setTimeout(() => res(true), Math.min(15, buf.duration) * 1000 + 200);
+  });
+}
+// po náhozu: X01 má volače a komentátora (česky/anglicky), ostatní hry svoje hlášení
+function callTurn(g, r) {
+  if (g.type !== 'x01') return say(announce(g, r));
+  const lang = settings.caller === 'en' ? 'en' : 'cs';
+  const c = x01Call(g, r, { lang, comments: settings.comments !== false });
+  if (c.event && settings.sounds && settings.sounds[c.event]) {
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    playSound(c.event).then(okp => say(okp ? c.tail : c.text, lang));
+    return;
+  }
+  if (c.event === '180' && lang === 'en' && settings.voice && window.speechSynthesis) {
+    // dlouze protažené maximum jako v televizi
+    speechSynthesis.cancel();
+    const u = utter('One hundred... and eighty!', 'en'); u.rate = Math.max(0.6, (settings.rate || 1) * 0.72); u.pitch = Math.min(1.6, (settings.pitch || 1) * 1.15);
+    speechSynthesis.speak(u); if (c.tail) speechSynthesis.speak(utter(c.tail, 'en'));
+    return;
+  }
+  say(c.text, lang);
 }
 // promluví a počká, až domluví
 function sayWait(t) {
@@ -246,7 +288,7 @@ function registerDart(d, fromCam) {
   if (r.ignored) { undo.pop(); return; }
   if (fromCam) beep(d.mult === 0 ? 300 : d.mult === 3 ? 1320 : d.mult === 2 ? 1100 : 900);
   if (r.kick) { toast(`${r.kick.join(', ')} → 0`, 1800); say(`${r.kick.join(' a ')} jde na nulu`); beep(220, 0.25); }
-  if (game.turnDone) say(announce(game, r));
+  if (game.turnDone) callTurn(game, r);
   afterChange();
 }
 let pullHint = false; // kamera viděla změnu, ale v terči ještě něco zůstalo
@@ -256,7 +298,7 @@ function doNext(auto) {
   pushUndo();
   const was = game.turnDone || game.legOver;
   nextTurn(game);
-  if (!was) say(announce(game, game.lastResult));
+  if (!was) callTurn(game, game.lastResult);
   else if (auto) beep(600, 0.12);
   afterChange();
 }
@@ -295,7 +337,7 @@ function replaceDart(i, d) {
   }
   if (g.over && !g.saved) { saveGame(g); g.saved = true; goalsAfterSave(g); pushLastGame(); }
   game = g;
-  say(game.turnDone ? announce(game, game.lastResult) : '');
+  if (game.turnDone) callTurn(game, game.lastResult);
   afterChange();
 }
 function input(d) {
@@ -503,7 +545,8 @@ function renderGame() {
       <div class="kprow">${[1, 2, 3].map(m => `<button class="${kp.mult === m ? 'sel' : ''}" data-act="kpm" data-m="${m}">${m === 1 ? 'Single' : m === 2 ? 'Double' : 'Treble'}</button>`).join('')}</div>
       <div class="kpgrid">${[...Array(20)].map((_, i) => `<button data-act="kpn" data-n="${i + 1}">${i + 1}</button>`).join('')}
       <button data-act="kpn" data-n="25">${kp.mult === 2 ? 'Bull' : '25'}</button><button data-act="kpn" data-n="0">Mimo</button></div></div>` : '';
-  app.innerHTML = `<div class="game">
+  const pp = profileByName(p.name), sch = pp && schemeOf(pp);
+  app.innerHTML = `<div class="game ${sch ? 'themed' : ''}" ${sch ? `style="--pa:${sch.a};--pb:${sch.b}"` : ''}>
     <header class="gbar"><button class="ic" data-act="menu">${I.menu}</button>
       <div class="gtitle">${esc(gameName(g))}${g.opts.legs > 1 ? ` <small>· leg ${g.leg}</small>` : ''}</div>
       <div class="camchips">${camChipsHTML()}</div></header>
@@ -513,7 +556,7 @@ function renderGame() {
       </div>
       <div class="side">
         <div class="panel">
-          <div class="who"><span class="lbl">Hází</span><b>${esc(p.name)}</b>${(g.turnDone || g.legOver) && ((cam && cam.running) || fusion.sources.size) ? `<span class="pullwait${pullHint ? ' warn' : ''}">${pullHint ? 'V terči ještě něco zůstalo' : 'Vytáhni šipky'}</span>` : ''}${editSlot != null ? '<span class="editing">Oprava hodu ' + (editSlot + 1) + ' – klepni na terč nebo na klávesnici</span>' : ''}</div>
+          <div class="who">${logoHTML(pp, 34)}<span class="lbl">Hází</span><b>${esc(p.name)}</b>${pp && pp.nick ? `<small class="wnick">„${esc(pp.nick)}“</small>` : ''}${(g.turnDone || g.legOver) && ((cam && cam.running) || fusion.sources.size) ? `<span class="pullwait${pullHint ? ' warn' : ''}">${pullHint ? 'V terči ještě něco zůstalo' : 'Vytáhni šipky'}</span>` : ''}${editSlot != null ? '<span class="editing">Oprava hodu ' + (editSlot + 1) + ' – klepni na terč nebo na klávesnici</span>' : ''}</div>
           <div class="turnbar">${slots}<div class="ttotal ${busted ? 'bust' : ''}">${busted ? 'PŘES' : g.type === 'cricket' ? `${p.tm || 0}<small>mk</small>` : total}</div></div>
           ${hn ? `<div class="hint">${esc(hn)}</div>` : ''}
           <div class="actions">
@@ -800,7 +843,7 @@ function renderProfiles() {
   for (const p of list) {
     const st = playerStats(p.name), avg = st.trend.length ? (st.trend.reduce((a, b) => a + b.v, 0) / st.trend.length).toFixed(1) : null;
     h += `<div class="pcard panel">
-      <div class="ph"><i class="pdot big" style="background:${p.color}"></i><div class="grow"><div class="pnm">${esc(p.name)}</div><small>${st.games} ${st.games === 1 ? 'hra' : st.games >= 2 && st.games <= 4 ? 'hry' : 'her'}${avg ? ` · průměr ${avg}` : ''}${st.games ? ` · výher ${st.wins}` : ''}</small></div>
+      <div class="ph">${logoHTML(p, 36) || `<i class="pdot big" style="background:${p.color}"></i>`}<div class="grow"><div class="pnm">${esc(p.name)}</div><small>${st.games} ${st.games === 1 ? 'hra' : st.games >= 2 && st.games <= 4 ? 'hry' : 'her'}${avg ? ` · průměr ${avg}` : ''}${st.games ? ` · výher ${st.wins}` : ''}</small></div>
       <button class="ic" data-act="profedit" data-id="${p.id}">${I.gear}</button></div>
       ${p.goals.length ? p.goals.map(g => goalHTML(g, st, p.name)).join('') : `<button class="btn small" data-act="profedit" data-id="${p.id}">${I.target}<span>Nastavit cíl</span></button>`}
     </div>`;
@@ -814,7 +857,9 @@ function renderProfileEdit() {
   const T = GOAL_TYPES[profGType] || GOAL_TYPES.avg, st = playerStats(p.name);
   let h = `<div class="page profiles"><header class="topbar"><button class="ic" data-act="profback">${I.back}</button><h2>${esc(p.name)}</h2></header>
     <h3>Jméno</h3><div class="newprof"><input id="profname" class="pname" value="${esc(p.name)}" maxlength="24" autocomplete="off"><button class="btn" data-act="profrename">Uložit</button></div>
-    <h3>Barva</h3><div class="chips">${COLORS.map(c => `<button class="chip cpick ${c === p.color ? 'sel' : ''}" data-act="profcolor" data-c="${c}"><i class="pdot big" style="background:${c}"></i></button>`).join('')}</div>
+    <h3>Barevné schéma</h3><div class="schemes">${SCHEMES.map(s => `<button class="sch ${schemeOf(p).k === s.k ? 'sel' : ''}" data-act="profscheme" data-k="${s.k}" style="--a:${s.a};--b:${s.b}"><i></i><span>${s.n}</span></button>`).join('')}</div>
+    <h3>Logo</h3><div class="logos"><button class="lg ${!p.logo ? 'sel' : ''}" data-act="proflogo" data-k="">bez</button>${Object.entries(LOGOS).map(([k, [n]]) => `<button class="lg ${p.logo && p.logo.t === 'preset' && p.logo.k === k ? 'sel' : ''}" data-act="proflogo" data-k="${k}" title="${n}">${logoHTML({ ...p, logo: { t: 'preset', k } }, 40)}</button>`).join('')}${p.logo && p.logo.t === 'img' ? `<button class="lg sel">${logoHTML(p, 40)}</button>` : ''}</div>
+    <label class="btn small imp">Nahrát vlastní logo (obrázek)<input type="file" id="lgfile" accept="image/*" hidden></label>
     <h3>Přezdívka</h3><div class="newprof"><input id="profnick" class="pname" value="${esc(p.nick || '')}" maxlength="24" autocomplete="off" placeholder="např. Kladivo"><button class="btn" data-act="profnick">Uložit</button></div>
     <h3>Nástupní hudba</h3>`;
   if (p.music) h += `<div class="panel music"><div class="mname">${I.sound}<b>${esc(p.music.name)}</b></div>
@@ -1081,9 +1126,9 @@ async function woNext() {
   const intro = introFor(name, prof, loadHistory(), wo.names.filter(n => n !== name));
   let el = document.getElementById('wo');
   if (!el) { el = document.createElement('div'); el.id = 'wo'; el.className = 'wo'; document.body.appendChild(el); }
-  el.style.setProperty('--pc', (prof && prof.color) || '#ffd25e');
+  el.style.setProperty('--pc', prof ? schemeOf(prof).a : '#ffd25e');
   el.innerHTML = `<div class="woin"><small class="wonum">Nástup ${wo.i + 1} / ${wo.names.length}</small>
-    ${intro.nick ? `<div class="wonick">„${esc(intro.nick)}“</div>` : ''}<div class="woname">${esc(name)}</div>
+    ${logoHTML(prof, 96, 'wologo')}${intro.nick ? `<div class="wonick">„${esc(intro.nick)}“</div>` : ''}<div class="woname">${esc(name)}</div>
     <div class="wofacts">${intro.lines.map(([l, v]) => `<div class="wof"><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>
     <div class="womusic" id="womusic"></div></div>
     <div class="wobtns"><button class="btn" data-act="woskip">Přeskočit</button>${wo.names.length - wo.i > 1 ? '<button class="btn" data-act="woall">Přeskočit vše</button>' : ''}</div>`;
@@ -1249,6 +1294,17 @@ function renderSettings() {
   const sw = (k, l) => `<div class="opt"><span>${l}</span><div class="seg"><button class="${settings[k] ? 'sel' : ''}" data-act="setb" data-k="${k}" data-v="1">Ano</button><button class="${!settings[k] ? 'sel' : ''}" data-act="setb" data-k="${k}" data-v="0">Ne</button></div></div>`;
   app.innerHTML = `<div class="page"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Nastavení</h2></header>
     ${sw('voice', 'Hlásit skóre hlasem')}${sw('sound', 'Pípnutí při zásahu')}${sw('useCam', 'Počítat kamerou')}${sw('walkon', 'Nástupy hráčů (hudba a hlasatel)')}
+    <h3>Volač a komentátor (X01)</h3>
+    <div class="opt"><span>Volač</span><div class="seg"><button class="${settings.caller !== 'en' ? 'sel' : ''}" data-act="setv" data-k="caller" data-v="cs">Česky</button><button class="${settings.caller === 'en' ? 'sel' : ''}" data-act="setv" data-k="caller" data-v="en">Anglicky (jako v TV)</button></div></div>
+    ${sw('comments', 'Hlášky komentátora během hry')}
+    ${settings.caller === 'en' ? (() => {
+      const V = voices().filter(v => /^en/i.test(v.lang)), cur = pickVoice('en');
+      if (!V.length) return '<p class="help small">V tomhle zařízení zatím není anglický hlas – na iPhonu ho stáhneš v Nastavení → Zpřístupnění → Předčítaný obsah → Hlasy → Angličtina.</p>';
+      return `<div class="opt"><span>Anglický hlas</span><select id="vsel_en" class="vsel">${V.map(v => `<option value="${esc(v.voiceURI)}" ${cur && cur.voiceURI === v.voiceURI ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')}</select></div>
+      <p class="help small">Nejlíp zní britský mužský hlas (na iPhonu „Daniel“ nebo „Arthur“, ideálně vylepšená verze, stáhneš ho v Předčítaném obsahu → Hlasy → Angličtina → Angličtina (Spojené království)).</p>`;
+    })() : ''}
+    <h3>Vlastní zvuky</h3><p class="help small">Místo hlasu se při události přehraje tvůj zvuk (mp3, pár vteřin) – třeba vlastní nahrané „Sto osmdesát!“. Po něm volač dořekne zbytek.</p>
+    <div class="snds">${SOUND_EVENTS.map(([k, n]) => `<div class="snd"><span>${n}</span>${settings.sounds && settings.sounds[k] ? `<small>${esc(settings.sounds[k])}</small><button class="ic" data-act="sndtest" data-k="${k}">${I.play}</button><button class="ic" data-act="snddel" data-k="${k}">${I.trash}</button>` : '<small>hlas</small>'}<label class="btn small">${settings.sounds && settings.sounds[k] ? 'Změnit' : 'Nahrát'}<input type="file" id="sndf-${k}" accept="audio/*,.mp3,.m4a,.wav" hidden></label></div>`).join('')}</div>
     <h3>Hlas</h3>${(() => {
       const V = voices(), cs = V.filter(v => /^cs/i.test(v.lang)), cur = pickVoice();
       const opt = v => `<option value="${esc(v.voiceURI)}" ${cur && cur.voiceURI === v.voiceURI ? 'selected' : ''}>${esc(v.name)}${/^cs/i.test(v.lang) ? '' : ' (' + esc(v.lang) + ')'}</option>`;
@@ -1327,6 +1383,10 @@ const actions = {
     updateProfile(p.id, q => { q.name = n; });
     toast('Přejmenováno i ve statistikách'); renderProfileEdit();
   },
+  profscheme: el => { const s = SCHEMES.find(x => x.k === el.dataset.k); updateProfile(profEdit, p => { p.scheme = s.k; p.color = s.a; }); renderProfileEdit(); },
+  proflogo: el => { const k = el.dataset.k; updateProfile(profEdit, p => { if (k) p.logo = { t: 'preset', k }; else delete p.logo; }); renderProfileEdit(); },
+  sndtest: el => { unlockAudio(); playSound(el.dataset.k); },
+  snddel: el => { const k = el.dataset.k; mediaDel('snd:' + k); soundCache.delete(k); delete settings.sounds[k]; saveSettings(); renderSettings(); },
   profcolor: el => { updateProfile(profEdit, p => { p.color = el.dataset.c; }); renderProfileEdit(); },
   profgadd: el => addGoal(el.dataset.v),
   profgaddc: () => addGoal(document.getElementById('gcustom').value),
@@ -1410,6 +1470,7 @@ const actions = {
   statsper: el => { statsPeriod = el.dataset.v; renderStats(); },
   statsvs: el => { statsVs = el.dataset.name || null; renderStats(); window.scrollTo(0, 0); },
   delplayer: () => { if (confirm(`Smazat statistiky hráče ${statsPlayer}?`)) { deletePlayer(statsPlayer); statsPlayer = null; renderStats(); } },
+  setv: el => { settings[el.dataset.k] = el.dataset.v; saveSettings(); renderSettings(); },
   setb: el => { settings[el.dataset.k] = el.dataset.v === '1'; saveSettings(); renderSettings(); },
   wipe: () => { if (confirm('Opravdu smazat všechny hry, statistiky i kalibraci?')) { localStorage.clear(); location.reload(); } },
   linkhost: async () => {
@@ -1448,6 +1509,17 @@ document.addEventListener('change', e => {
     }).catch(() => toast('Hudbu se nepodařilo uložit'));
     return;
   }
+  if (id === 'lgfile' && e.target.files[0]) {
+    resizeLogo(e.target.files[0]).then(src => { updateProfile(profEdit, p => { p.logo = { t: 'img', src }; }); toast('Logo nahráno'); renderProfileEdit(); }).catch(() => toast('Obrázek nejde načíst'));
+    return;
+  }
+  if (id.startsWith('sndf-') && e.target.files[0]) {
+    const k = id.slice(5), f = e.target.files[0];
+    if (f.size > 5e6) return toast('Zvuk je moc velký (max 5 MB, stačí pár vteřin)');
+    mediaPut('snd:' + k, f).then(() => { soundCache.delete(k); settings.sounds = { ...(settings.sounds || {}), [k]: f.name.replace(/\.[^.]+$/, '').slice(0, 30) }; saveSettings(); toast('Zvuk uložen'); renderSettings(); });
+    return;
+  }
+  if (id === 'vsel_en') { settings.voiceEnURI = e.target.value || null; saveSettings(); return; }
   if (id === 'mstart') { const v = Math.max(0, Math.round(+e.target.value || 0)); updateProfile(profEdit, p => { if (p.music) p.music.start = v; }); return; }
   if (id === 'vsel') { settings.voiceURI = e.target.value || null; saveSettings(); return; }
   if (id === 'vrate' || id === 'vpitch') { settings[id === 'vrate' ? 'rate' : 'pitch'] = +e.target.value; saveSettings(); renderSettings(); return; }

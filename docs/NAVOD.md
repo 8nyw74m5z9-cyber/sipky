@@ -62,3 +62,11 @@ Statistiky → vybrat hráče a **Období** (týden, měsíc, rok, vše). Dole r
 ## Hlas
 - Nastavení → Hlas: výběr hlasu, rychlost, výška, Vyzkoušet hlas.
 - Lepší český hlas na iPhonu: Nastavení → Zpřístupnění → Předčítaný obsah → Hlasy → Čeština → stáhnout **Zuzana (vylepšený / prémiový)**, pak ho vybrat v Šipkách.
+
+## Barvy a logo
+- Profily a cíle → profil → **Barevné schéma** a **Logo** (symbol, nebo Nahrát vlastní logo). Ve hře se podle toho obarví panel hráče na tahu.
+
+## Volač, komentátor a vlastní zvuky
+- Nastavení → **Volač**: Česky, nebo Anglicky (jako v TV). **Hlášky komentátora** zapnout/vypnout.
+- **Vlastní zvuky**: ke 180, 140+, 100+, zavření 100+, legu, zápasu a „přes“ nahraj krátké mp3 – přehraje se místo hlasu, pak volač dořekne zbytek.
+- Hlasy ke stažení (iPhone): Nastavení → Zpřístupnění → Předčítaný obsah → Hlasy → Čeština (Zuzana vylepšená) / Angličtina → Spojené království (Daniel, Arthur).
