@@ -70,7 +70,7 @@ const x01 = {
     const p = g.players[g.cur];
     if (!p.opened || p.score > 170) return '';
     const left = g.turnDone ? 3 : 3 - g.turn.length;
-    const c = checkout(p.score, left, g.opts.outMode);
+    const c = checkout(p.score, left, g.opts.outMode, p.name);
     return c ? `Zavření: ${c}` : '';
   },
   render(g) {
@@ -613,7 +613,120 @@ const checkouts = {
   },
 };
 
-export const GAMES = { x01, cricket, atc, doubles, parchis, killer, c121, checkouts, bobs27, shanghai, halveit, scoring };
+// ---------------- Golf ----------------
+// Jamka n = číslo n. Počítá se poslední hozená šipka: double 1, treble 2, single 3, vedle 5. Hráč může skončit dřív (Další).
+const golf = {
+  name: g => `Golf ${g.opts.holes} jamek`,
+  title: 'Golf',
+  defaults: { holes: 9 },
+  options: [{ key: 'holes', label: 'Jamek', values: [[9, '9'], [18, '18']] }],
+  init(g) { g.players.forEach(p => { p.score = 0; p.cards = []; }); },
+  hole: g => ((g.round - 1) % 20) + 1,
+  strokes: (g, d) => d && d.seg === golf.hole(g) ? (d.mult === 2 ? 1 : d.mult === 3 ? 2 : 3) : 5,
+  dart(g, d, e) {
+    e.tgt = String(this.hole(g)); e.hit = d.seg === this.hole(g);
+    return d.seg === this.hole(g) && d.mult === 2 ? { endTurn: true } : {}; // double = nejlepší, dál se nehází
+  },
+  turnEnd(g) {
+    const p = g.players[g.cur], last = g.turn[g.turn.length - 1], st = this.strokes(g, last);
+    p.score += st; p.cards.push(st);
+    g.turns.push({ p: g.cur, total: st, darts: g.turn.length || 1 });
+  },
+  roundEnd(g, done) {
+    if (done < g.opts.holes) return;
+    g.over = true; let w = 0; g.players.forEach((p, i) => { if (p.score < g.players[w].score) w = i; }); g.winner = w;
+  },
+  announce(g) { const t = g.turns[g.turns.length - 1]; return t ? `${t.total === 1 ? 'Birdie, jedna rána' : t.total === 5 ? 'Vedle, pět ran' : t.total + ' rány'}` : ''; },
+  hint(g) { return `Jamka ${this.hole(g)} – double 1, treble 2, single 3, vedle 5. Počítá se poslední šipka, můžeš skončit dřív.`; },
+  render(g) {
+    let h = `<div class="round">Jamka ${golf.hole(g)} / ${g.opts.holes}</div><table class="sc"><thead><tr><th>Hráč</th><th>Rány</th><th>Poslední jamky</th></tr></thead><tbody>`;
+    g.players.forEach((p, i) => { h += `<tr class="${i === g.cur ? 'cur' : ''}"><td class="nm">${esc(p.name)}</td><td class="big">${p.score}</td><td>${p.cards.slice(-6).join(' ') || '–'}</td></tr>`; });
+    return h + '</tbody></table>';
+  },
+};
+
+// ---------------- Baseball ----------------
+// Směna n = číslo n. Single 1 bod, double 2, treble 3. Po 9 směnách vyhrává nejvíc bodů.
+const baseball = {
+  name: () => 'Baseball',
+  title: 'Baseball',
+  defaults: {},
+  options: [],
+  init(g) { g.players.forEach(p => { p.score = 0; p.inn = []; }); },
+  dart(g, d, e) {
+    const n = g.round, p = g.players[g.cur];
+    e.tgt = String(n); e.hit = d.seg === n;
+    if (d.seg === n) { e.v = d.mult; p.score += d.mult; p.cur = (p.cur || 0) + d.mult; }
+    return {};
+  },
+  startTurn(g) { g.players[g.cur].cur = 0; },
+  turnEnd(g) { const p = g.players[g.cur]; p.inn.push(p.cur || 0); g.turns.push({ p: g.cur, total: p.cur || 0, darts: 3 }); },
+  roundEnd(g, done) {
+    if (done < 9) return;
+    g.over = true; let w = 0; g.players.forEach((p, i) => { if (p.score > g.players[w].score) w = i; }); g.winner = w;
+  },
+  announce(g) { const t = g.turns[g.turns.length - 1]; return t ? (t.total ? `${t.total} ${t.total === 1 ? 'bod' : t.total < 5 ? 'body' : 'bodů'}` : 'Nic') : ''; },
+  hint(g) { return `Směna ${g.round} / 9 – házej na ${g.round}: single 1, double 2, treble 3`; },
+  render(g) {
+    let h = `<div class="round">Směna ${Math.min(g.round, 9)} / 9</div><table class="sc"><thead><tr><th>Hráč</th><th>Body</th><th>Směny</th></tr></thead><tbody>`;
+    g.players.forEach((p, i) => { h += `<tr class="${i === g.cur ? 'cur' : ''}"><td class="nm">${esc(p.name)}</td><td class="big">${p.score}</td><td>${p.inn.join(' ') || '–'}</td></tr>`; });
+    return h + '</tbody></table>';
+  },
+};
+
+// ---------------- Mickey Mouse ----------------
+// Jako kriket: 20 až 12, pak Double (jakýkoli double), Treble (jakýkoli treble) a Bull. Každé pole 3 marky.
+const MM = [20, 19, 18, 17, 16, 15, 14, 13, 12, 'D', 'T', 'B'];
+const mmLabel = k => k === 'D' ? 'Double' : k === 'T' ? 'Treble' : k === 'B' ? 'Bull' : String(k);
+const mickey = {
+  name: () => 'Mickey Mouse',
+  title: 'Mickey Mouse (kriket 12–20, doubly, treble, bull)',
+  defaults: { rounds: 25 },
+  options: [roundsOpt([0, 20, 25, 30])],
+  init(g) { g.players.forEach(p => { p.marks = Object.fromEntries(MM.map(k => [k, 0])); p.points = 0; p.tm = 0; }); },
+  startTurn(g) { g.players[g.cur].tm = 0; },
+  // co šipka zasáhla: [pole, počet marků, body za mark]
+  hits(d) {
+    if (!d.mult) return [];
+    if (d.seg === 25) return [['B', d.mult, 25]];
+    const out = [];
+    if (d.seg >= 12 && d.seg <= 20) out.push([d.seg, d.mult, d.seg]);
+    if (d.mult === 2) out.push(['D', 1, d.seg * 2]);
+    if (d.mult === 3) out.push(['T', 1, d.seg * 3]);
+    return out;
+  },
+  dart(g, d, e) {
+    const p = g.players[g.cur], others = g.players.filter((_, i) => i !== g.cur);
+    e.marks = 0;
+    for (const [k, n, val] of this.hits(d)) for (let i = 0; i < n; i++) {
+      if (p.marks[k] < 3) { p.marks[k]++; e.marks++; continue; }
+      if (others.some(o => o.marks[k] < 3)) { p.points += val; e.marks++; }
+    }
+    p.tm += e.marks;
+    if (MM.every(k => p.marks[k] >= 3) && (!others.length || p.points >= Math.max(...others.map(o => o.points)))) { g.over = true; g.winner = g.cur; return { gameWon: true }; }
+    return {};
+  },
+  turnEnd(g) { g.turns.push({ p: g.cur, marks: g.players[g.cur].tm, darts: g.turn.length || 3 }); },
+  roundEnd(g, done) {
+    if (!g.opts.rounds || done < g.opts.rounds) return;
+    g.over = true;
+    const v = p => p.points * 1000 + MM.reduce((s, k) => s + Math.min(3, p.marks[k]), 0);
+    let w = 0; g.players.forEach((p, i) => { if (v(p) > v(g.players[w])) w = i; }); g.winner = w;
+  },
+  announce(g, r) { if (r.gameWon) return `Hra! Vítěz ${g.players[g.winner].name}`; const m = g.players[g.cur].tm; return m ? `${m} ${m === 1 ? 'mark' : m < 5 ? 'marky' : 'marků'}` : ''; },
+  hint() { return 'Zavři 20–12, pak jakýkoli double, treble a bull (3× každé)'; },
+  render(g) {
+    const sym = m => m >= 3 ? '<span class="m3">Ⓧ</span>' : m === 2 ? '✕' : m === 1 ? '╱' : '';
+    let h = '<table class="sc cricket"><thead><tr><th></th>';
+    g.players.forEach((p, i) => h += `<th class="${i === g.cur ? 'cur' : ''}">${esc(p.name)}</th>`);
+    h += '</tr></thead><tbody>';
+    for (const k of MM) { h += `<tr><td class="cn">${mmLabel(k)}</td>`; g.players.forEach(p => h += `<td>${sym(p.marks[k])}</td>`); h += '</tr>'; }
+    h += '<tr class="pts"><td>Body</td>'; g.players.forEach(p => h += `<td class="big">${p.points}</td>`);
+    return h + '</tr></tbody></table>';
+  },
+};
+
+export const GAMES = { x01, cricket, atc, doubles, parchis, killer, c121, checkouts, bobs27, shanghai, halveit, scoring, golf, baseball, mickey };
 
 // ---------------- společná logika tahů ----------------
 const isActive = (g, p) => { const E = GAMES[g.type]; return E.active ? E.active(p) : true; };

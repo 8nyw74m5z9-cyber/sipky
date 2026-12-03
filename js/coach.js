@@ -174,3 +174,19 @@ export class Coach {
     return { throws: R.length, score: Math.round(mean(R.map(r => r.score).filter(x => x != null))), per, worst: worst ? worst[0] : null };
   }
 }
+
+// Co dělá rozdíl: porovná hodnocení techniky u hodů, které trefily cíl, a u těch, které ne.
+// throws = hody se spárovaným dopadem (r.dart.good). Vrací [{ key, good, bad, diff }] seřazené od největšího rozdílu.
+export function dartEffect(throws) {
+  const P = throws.filter(r => r.dart), G = P.filter(r => r.dart.good), B = P.filter(r => !r.dart.good);
+  if (G.length < 3 || B.length < 3) return { pairs: P.length, hit: G.length, rows: [] };
+  const avg = (a, k) => { const v = a.map(r => r.g[k]).filter(x => x != null); return v.length >= 2 ? v.reduce((x, y) => x + y, 0) / v.length : null; };
+  const rows = [];
+  for (const k of Object.keys(METRICS)) {
+    const g = avg(G, k), b = avg(B, k);
+    if (g == null || b == null) continue;
+    rows.push({ key: k, good: g, bad: b, diff: g - b });
+  }
+  rows.sort((x, y) => y.diff - x.diff);
+  return { pairs: P.length, hit: G.length, rows };
+}

@@ -12,17 +12,35 @@ function allDarts() {
 }
 const DARTS = allDarts();
 
-function finishers(outMode) {
+// osobní úspěšnost hráčů na doubly: jméno -> { D16: [pokusy, zásahy], ... }
+const PERSONAL = new Map();
+let pver = 0;
+export function setPersonal(name, targets) {
+  const m = {};
+  for (const [k, v] of Object.entries(targets || {})) if (/^(D\d+|Bull)$/.test(k) && v[0] >= 6) m[k] = v[1] / v[0];
+  if (Object.keys(m).length >= 2) PERSONAL.set(name, m); else PERSONAL.delete(name);
+  pver++;
+}
+export const hasPersonal = name => PERSONAL.has(name);
+function finishers(outMode, who) {
+  const me = who && PERSONAL.get(who);
   return DARTS.filter(d => outMode === 'single' ? true : outMode === 'master' ? d.m >= 2 : d.m === 2)
-    .map(d => ({ ...d, p: d.m === 2 ? (FIN_PREF[d.v] ?? 3) : d.m === 3 ? 3 : 2 }));
+    .map(d => {
+      let p = d.m === 2 ? (FIN_PREF[d.v] ?? 3) : d.m === 3 ? 3 : 2;
+      // vlastní statistika: oblíbený double (vysoká úspěšnost) má malou penalizaci, neoblíbený velkou
+      if (me && d.m === 2 && me[d.l] != null) p = (1 - me[d.l]) * 3;
+      else if (me && d.m === 2) p += 1.5;
+      return { ...d, p };
+    });
 }
 
 const cache = new Map();
-export function checkout(rem, dartsLeft = 3, outMode = 'double') {
-  const key = rem + '|' + dartsLeft + '|' + outMode;
+export function checkout(rem, dartsLeft = 3, outMode = 'double', who = null) {
+  if (who && !PERSONAL.has(who)) who = null;
+  const key = rem + '|' + dartsLeft + '|' + outMode + '|' + (who ? who + pver : '');
   if (cache.has(key)) return cache.get(key);
   let best = null;
-  const fins = finishers(outMode);
+  const fins = finishers(outMode, who);
   const consider = (route, pen) => { if (!best || route.length < best.r.length || (route.length === best.r.length && pen < best.pen)) best = { r: route, pen }; };
   for (const f of fins) if (f.v === rem) consider([f.l], f.p);
   if (!best && dartsLeft >= 2) {

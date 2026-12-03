@@ -108,7 +108,10 @@ export class Friends {
       if (m.records.length) this.onRecords(m.records, f ? f.name : 'Kamarád');
       this.onChange();
     } else if (m.t === 'del' && Array.isArray(m.keys)) this.onDelete(m.keys.map(String));
+    else if (typeof m.t === 'string' && m.t[0] === 'm' && this.onMessage) this.onMessage(id, m);
   }
+  sendTo(id, msg) { const c = this.conns.get(id); if (c && c.authed) { try { c.send(msg); return true; } catch { } } return false; }
+  nameOf(id) { const f = loadFriends().find(x => x.id === id); return f ? f.name : 'Kamarád'; }
   send(msg) { for (const c of this.conns.values()) if (c.authed) try { c.send(msg); } catch { } }
   isOn(id) { const c = this.conns.get(id); return !!(c && c.authed); }
   get onlineCount() { return [...this.conns.values()].filter(c => c.authed).length; }

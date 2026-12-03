@@ -25,15 +25,15 @@ export class Link {
     this.peer.on('open', () => this.onStatus({ state: 'waiting' }));
     this.peer.on('error', e => this.onStatus({ state: 'error', error: e.type === 'unavailable-id' ? 'Kód je obsazený, zkus jiný' : String(e.message || e.type) }));
     this.peer.on('connection', c => {
-      let id = 'r1'; if (this.conns.has('r1')) id = 'r2'; if (this.conns.has('r2') && this.conns.has('r1')) { c.close(); return; }
+      const id = ['r1', 'r2', 'r3', 'r4'].find(k => !this.conns.has(k)); if (!id) { c.close(); return; }
       this.attach(id, c);
     });
     this.peer.on('disconnected', () => { try { this.peer.reconnect(); } catch { } });
   }
-  async join(code) {
+  async join(code, role = 'camera') {
     await loadPeer();
     this.close();
-    this.role = 'camera'; this.code = code;
+    this.role = role; this.code = code;
     this.peer = new window.Peer();
     this.peer.on('error', e => this.onStatus({ state: 'error', error: e.type === 'peer-unavailable' ? 'Hlavní telefon s tímto kódem nenalezen' : String(e.message || e.type) }));
     this.peer.on('open', () => {

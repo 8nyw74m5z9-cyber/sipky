@@ -175,7 +175,7 @@ export function playerStats(name, since = 0) {
       const o = other[key] || (other[key] = { games: 0, best: null, sum: 0, cnt: 0, lowerBetter: !s.pct && (r.type === 'atc' || r.type === 'doubles') });
       o.games++;
       if (!s.pct && (r.type === 'atc' || r.type === 'doubles')) { if (s.finished) { o.sum += s.score; o.cnt++; if (o.best == null || s.score < o.best) o.best = s.score; } }
-      else { o.sum += s.score; o.cnt++; if (o.best == null || s.score > o.best) o.best = s.score; }
+      else { const low = r.type === 'golf'; o.lowerBetter = o.lowerBetter || low; o.sum += s.score; o.cnt++; if (o.best == null || (low ? s.score < o.best : s.score > o.best)) o.best = s.score; }
     }
     st.recent.push({ date: r.date, title: r.title, won: s.won, players: r.players, s, type: r.type });
   }

@@ -70,3 +70,30 @@ Statistiky → vybrat hráče a **Období** (týden, měsíc, rok, vše). Dole r
 - Nastavení → **Volač**: Česky, nebo Anglicky (jako v TV). **Hlášky komentátora** zapnout/vypnout.
 - **Vlastní zvuky**: ke 180, 140+, 100+, zavření 100+, legu, zápasu a „přes“ nahraj krátké mp3 – přehraje se místo hlasu, pak volač dořekne zbytek.
 - Hlasy ke stažení (iPhone): Nastavení → Zpřístupnění → Předčítaný obsah → Hlasy → Čeština (Zuzana vylepšená) / Angličtina → Spojené království (Daniel, Arthur).
+
+## Hra proti počítači
+Nová hra → Hra proti počítači → vyber sílu (40 začátečník … 100 profík = průměr na 3 šipky). Počítač hází sám, ty normálně (kamerou nebo klepnutím). Výhra nad počítačem 80+ dává odznak.
+
+## Turnaj a liga
+Domů → Turnaj a liga: vyber hráče (i počítače), formát Liga (každý s každým) nebo Pavouk, hru. Rozlosovat → Hrát. Výsledek se zapíše sám, po zápase tlačítko Turnaj vrátí na tabulku. Možnosti hry (501, legy) se berou z Nové hry.
+
+## Denní výzva a odznaky
+Na domovské obrazovce je denní výzva pro prvního hráče z profilů (každý den jiná). Odznaky jsou ve Statistikách hráče, nový odznak se ohlásí po hře.
+
+## Zápas na dálku
+Oba musí být spárovaní v Kamarádech a mít aplikaci otevřenou. Kamarádi → u kamaráda „Vyzvat na zápas“ (hraje se hra nastavená v Nové hře). Kamarád potvrdí, každý hází na svůj terč, když hází soupeř, tvoje zadávání je zamčené. Hru uloží vyzývající, druhému přijde přes výměnu her.
+
+## Osobní zavírací cesty
+Jakmile máš ve statistikách aspoň 6 pokusů na dva různé doubly, nápověda zavření volí cesty na tvoje úspěšnější doubly (u nápovědy „podle tvých doublů“).
+
+## Momenty (video)
+Když kamera počítá hru, při 180, zavření za 100+ a vítězné šipce se uloží krátké video. Domů → Momenty: přehrát, sdílet, smazat. Vypnout v Nastavení.
+
+## Hlasové ovládání
+Nastavení → Hlasové ovládání. Ve hře povely: „další“, „zpět“, „mimo“, „treble dvacet“, „double šestnáct“, „dvacet pět“, „bull“ (i číslo samotné = single). Ikona mikrofonu nahoře ve hře ho pozastaví.
+
+## Kouč s dopadem šipky
+Hlavní telefon (počítá skóre): Druhý telefon → Vytvořit kód. Telefon s koučem: Trénink s koučem → Propojit s terčem → kód. Kouč pak u každého hodu ukáže dopad a po 3 trefách a 3 netrefách porovná, čím se techniku liší („Co dělá rozdíl“).
+
+## Vypadlá a odražená šipka
+Vypadne-li šipka do 3 s po zásahu, kamera ji přepíše na 0. Odrazí-li se (kamera vidí jen let, v terči nic), zapíše Mimo. Když se splete, Zpět. Vypínač: Nastavení → Poznat odraženou šipku.

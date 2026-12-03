@@ -76,11 +76,15 @@ export class Detector {
       this.ref.set(px); this.empty.set(px); this.refMean = this.emptyMean = m;
       return null;
     }
-    if (moving > this.motionMin) { this.stable = 0; this.sawMotion = true; return null; }
+    if (moving > this.motionMin) { this.stable = 0; this.sawMotion = true; this.mFrames = (this.mFrames || 0) + 1; this.mPeak = Math.max(this.mPeak || 0, moving); return null; }
     this.stable++;
     if (this.sawMotion && this.stable >= this.stableFrames) {
       this.sawMotion = false;
-      return this.analyze(px, m, true);
+      const burst = { frames: this.mFrames || 0, peak: this.mPeak || 0 }; this.mFrames = 0; this.mPeak = 0;
+      const ev = this.analyze(px, m, true);
+      // odražená šipka: krátký malý pohyb v terči (jen let šipky), po kterém se terč nezměnil
+      if (!ev && this.lastDebug && this.lastDebug.comps === 0 && burst.frames <= 4 && burst.peak < 0.06 * this.roiSub.length) return { type: 'bounce' };
+      return ev;
     }
     if (!this.sawMotion && this.stable % 40 === 0) return this.analyze(px, m, false);
     return null;
@@ -184,7 +188,7 @@ export class Detector {
         if (hadMotion) {
           const ed = this.diffMask(px, e, em, m, T, tmp);
           // vytaženo je jen tehdy, když proti prázdnému terči nezůstal žádný souvislý kus velikosti šipky
-          ev = { type: ed / this.roi.length < 0.012 && this.biggestBlob(tmp) < this.minArea ? 'takeout' : 'change' };
+          ev = { type: ed / this.roi.length < 0.012 && this.biggestBlob(tmp) < this.minArea ? 'takeout' : 'change', removal: true };
         }
       } else if (total < 0.15 * this.boardPix && sig[0].length >= 0.45 * total) {
         // šipka se může rozpadnout (tmavý dřík na tmavém poli) – přidat kusy ležící na stejné přímce
@@ -339,7 +343,7 @@ export class Fusion {
       if (!this.pending) this.pending = { t: now, evs: {} };
       this.pending.evs[src] = ev;
       if (Object.keys(this.pending.evs).length >= Math.max(1, this.sources.size)) this.flush();
-    } else if (ev.type === 'takeout' || ev.type === 'change') {
+    } else if (ev.type === 'takeout' || ev.type === 'change' || ev.type === 'bounce') {
       if (this.pending) this.flush();
       this.onOther(ev, src);
     }
