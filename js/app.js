@@ -17,7 +17,6 @@ import { resultCard, statsCard, shareCanvas, shareJSON } from './share.js';
 import { loadProfiles, addProfile, updateProfile, deleteProfile, profileByName, remoteProfiles, shareProfiles, GOAL_TYPES, COLORS, goalState, goalText, fmtValue, checkGoals } from './profiles.js';
 import { Link } from './net.js';
 import { SimWorld, SimCamera } from './sim.js';
-import { applyLens } from './lens.js';
 import { aimAdvice, biasText, doubleAdvice } from './aim.js';
 import { weekPlan } from './training.js';
 import { makeBackup, backupInfo, restoreBackup, persistStorage } from './backup.js';
@@ -30,7 +29,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 29';
+const VERSION = '3. 12. – 30';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -425,11 +424,19 @@ function stopCamera() {
   sim = null; simWorld = null;
   updateSources();
 }
+// srozumitelná česká hláška místo anglické chyby prohlížeče
+function camErrText(e) {
+  const n = e && e.name, m = String(e && e.message || '');
+  if (n === 'NotAllowedError' || /not allowed|denied|permission/i.test(m)) return 'Kamera nemá povolení. Zavři aplikaci, otevři ji znovu a kameru povol – případně v Nastavení iPhonu → Safari → Kamera.';
+  if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'Kameru se nepodařilo najít. Zkus v Kamera a kalibrace vybrat jinou.';
+  if (n === 'NotReadableError' || n === 'AbortError') return 'Kameru teď používá jiná aplikace. Zavři ji a zkus to znovu.';
+  return 'Kamera se nespustila. Zkus aplikaci zavřít a znovu otevřít.';
+}
 async function startDetection() {
   try {
     await ensureCamera();
     if (cal && !cal.fresh && cam.ready) { if (!cam.running) cam.start(10); setTimeout(() => calCheck(true), 1500); }
-  } catch (e) { toast('Kamera: ' + e.message, 4000); }
+  } catch (e) { toast(camErrText(e), 6000); }
   updateSources();
 }
 // ---------- kontrola kalibrace: porovná obraz terče se snímkem uloženým při kalibraci ----------
@@ -1123,7 +1130,6 @@ function renderGame() {
   botTick(); hlRun(); vcRun();
   arrangeScore();
   placeTurnPointer();
-  if (g.over) requestAnimationFrame(() => applyLens(document.querySelector('.overlay .dlg'), svg));
 }
 
 let previewTimer = null;
@@ -1151,7 +1157,6 @@ function renderMenu() {
     <button class="btn" data-act="go" data-to="home">${I.home}<span>Domů (hra zůstane uložená)</span></button>
     <button class="btn danger" data-act="endgame">${I.stop}<span>Ukončit hru</span></button></div>`;
   document.querySelector('.game').appendChild(m);
-  requestAnimationFrame(() => applyLens(m.querySelector('.dlg'), document.getElementById('gboard')));
 }
 
 // ---------- kalibrace ----------
