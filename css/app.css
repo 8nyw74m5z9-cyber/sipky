@@ -433,3 +433,28 @@ img.plogo { border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--p
 .pack .pk small { display: block; opacity: .7; font-size: 12px; }
 .pack.sel { border-color: rgba(125,255,168,.55); background: rgba(125,255,168,.1); }
 .nag { width: 100%; margin: 0 0 12px; border-color: rgba(255,180,80,.5); }
+
+/* velký displej */
+.tv { min-height: 100vh; padding: 3vh 4vw; display: flex; flex-direction: column; gap: 2vh; position: relative; }
+.tvtop { display: flex; justify-content: space-between; align-items: center; font-size: 2.4vh; opacity: .8; }
+.tvwait { margin: auto; text-align: center; font-size: 4vh; display: grid; gap: 2vh; } .tvwait small { font-size: 2.4vh; opacity: .7; }
+.tvcur { text-align: center; }
+.tvname { font-size: 6vh; font-weight: 700; color: var(--pa, #ffd25e); }
+.tvbig { font-size: 26vh; font-weight: 800; line-height: 1; letter-spacing: -.02em; }
+.tvturn { display: flex; justify-content: center; gap: 2vw; margin-top: 2vh; }
+.tvslot, .tvtot { min-width: 14vw; padding: 1.5vh 1vw; border-radius: 2vh; background: rgba(255,255,255,.08); font-size: 5vh; font-weight: 700; }
+.tvtot { background: rgba(125,255,168,.18); }
+.tvhint { margin-top: 2vh; font-size: 4.5vh; color: #7dffa8; font-weight: 700; }
+.tvscore { font-size: 2.6vh; } .tvscore table { width: 100%; }
+.tvwin { margin: auto; text-align: center; font-size: 10vh; } .tvwin svg { width: 12vh; height: 12vh; } .tvwin b { display: block; }
+.tv180 { position: absolute; inset: 0; display: grid; place-items: center; font-size: 40vh; font-weight: 900; color: #ffd25e; text-shadow: 0 0 8vh rgba(255,120,0,.8); animation: t180 2.8s ease-out forwards; pointer-events: none; }
+@keyframes t180 { 0% { transform: scale(.3); opacity: 0; } 15% { transform: scale(1.1); opacity: 1; } 70% { opacity: 1; } 100% { transform: scale(1); opacity: 0; } }
+
+/* záznam zápasu */
+.rpb svg { width: 100%; max-width: 360px; display: block; margin: 0 auto; }
+.rpnow { text-align: center; margin: 10px 0; font-size: 17px; }
+.rplist { display: grid; gap: 4px; margin-top: 10px; }
+.rpt { display: grid; grid-template-columns: 1fr 1.3fr 50px 44px; gap: 6px; align-items: center; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.05); border: 1px solid transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.rpt small { opacity: .7; text-align: right; } .rpt b { text-align: right; }
+.rpt.sel { border-color: rgba(255,210,94,.6); background: rgba(255,210,94,.12); } .rpt.co { color: #7dffa8; }
+.rg[data-act] { cursor: pointer; }

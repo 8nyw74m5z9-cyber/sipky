@@ -31,7 +31,7 @@ const x01 = {
     g.players.forEach(p => { p.legs = 0; p.sets = 0; this.resetLeg(g, p); });
     if (g.opts.bull && g.players.length > 1) g.bullup = { d: {} };
   },
-  resetLeg(g, p) { p.score = g.opts.start; p.opened = g.opts.inMode !== 'double'; p.turnStart = p.score; },
+  resetLeg(g, p) { p.score = (g.opts.hcp && g.opts.hcp[p.name]) || g.opts.start; p.opened = g.opts.inMode !== 'double'; p.turnStart = p.score; },
   newLeg(g) {
     if (g.setOver) { g.setOver = false; g.players.forEach(p => { p.legs = 0; }); }
     g.players.forEach(p => this.resetLeg(g, p));
@@ -113,7 +113,8 @@ const x01 = {
       const legTurns = ts.filter(t => t.leg === g.leg);
       const last = legTurns.length ? legTurns[legTurns.length - 1] : null;
       const legDarts = g.log.filter(e => e.p === i && e.leg === g.leg).length;
-      h += `<tr class="${i === g.cur ? 'cur' : ''}"><td class="nm">${esc(p.name)}${!p.opened ? ' <small>(DI)</small>' : ''}</td>`;
+      const hc = g.opts.hcp && g.opts.hcp[p.name];
+      h += `<tr class="${i === g.cur ? 'cur' : ''}"><td class="nm">${esc(p.name)}${hc && hc !== g.opts.start ? ` <small>(od ${hc})</small>` : ''}${!p.opened ? ' <small>(DI)</small>' : ''}</td>`;
       if (g.opts.sets > 1) h += `<td>${p.sets}</td>`;
       if (g.opts.legs > 1) h += `<td>${p.legs}</td>`;
       h += `<td class="big">${p.score}</td><td>${avg3(pts, dts)}</td><td>${last ? (last.bust ? 'přes' : last.total) : '–'}</td><td>${legDarts}</td></tr>`;
@@ -757,7 +758,40 @@ const mickey = {
   },
 };
 
-export const GAMES = { x01, cricket, atc, doubles, parchis, killer, c121, checkouts, bobs27, shanghai, halveit, scoring, golf, baseball, mickey };
+// ---------------- Rozehrání ----------------
+// Krátká rutina před zápasem: po třech šipkách na T20, D16, D20 a bull; počítají se zásahy.
+const WU = { short: ['T20', 'T20', 'T20', 'D16', 'D16', 'D20', 'D20', 'Bull'], long: ['T20', 'T20', 'T20', 'T19', 'T19', 'D16', 'D16', 'D20', 'D20', 'D8', 'D10', 'Bull', 'Bull'] };
+const wuHit = (t, d) => t === 'Bull' ? d.seg === 25 : d.seg === +t.slice(1) && d.mult === (t[0] === 'T' ? 3 : 2);
+const warmup = {
+  name: g => `Rozehrání${g.opts.len === 'long' ? ' (delší)' : ''}`,
+  title: 'Rozehrání před zápasem',
+  defaults: { len: 'short' },
+  options: [{ key: 'len', label: 'Délka', values: [['short', '24 šipek'], ['long', '39 šipek']] }],
+  init(g) { g.players.forEach(p => { p.score = 0; p.by = {}; }); },
+  target: g => WU[g.opts.len][Math.min(g.round, WU[g.opts.len].length) - 1],
+  dart(g, d, e) {
+    const t = this.target(g), p = g.players[g.cur], hit = wuHit(t, d);
+    e.tgt = t; e.hit = hit;
+    const b = p.by[t] || (p.by[t] = [0, 0]); b[0]++; if (hit) { b[1]++; p.score++; }
+    return {};
+  },
+  turnEnd(g) { g.turns.push({ p: g.cur, darts: g.turn.length || 3 }); },
+  roundEnd(g, done) {
+    if (done < WU[g.opts.len].length) return;
+    g.over = true; let w = 0; g.players.forEach((p, i) => { if (p.score > g.players[w].score) w = i; }); g.winner = w;
+    g.msg = 'Rozehráno';
+  },
+  announce(g) { const p = g.players[g.cur], t = this.target(g), b = p.by[t]; return b ? `${t}: ${b[1]} z ${b[0]}` : ''; },
+  hint(g) { const L = WU[g.opts.len]; return `Rozehrání ${Math.min(g.round, L.length)}/${L.length}: 3 šipky na ${this.target(g)}`; },
+  render(g) {
+    const ts = [...new Set(WU[g.opts.len])];
+    let h = `<div class="round">Cíl: <b>${warmup.target(g)}</b></div><table class="sc"><thead><tr><th>Hráč</th>${ts.map(t => `<th>${t}</th>`).join('')}<th>Celkem</th></tr></thead><tbody>`;
+    g.players.forEach((p, i) => { h += `<tr class="${i === g.cur ? 'cur' : ''}"><td class="nm">${esc(p.name)}</td>${ts.map(t => `<td>${p.by[t] ? p.by[t][1] + '/' + p.by[t][0] : '–'}</td>`).join('')}<td class="big">${p.score}</td></tr>`; });
+    return h + '</tbody></table>';
+  },
+};
+
+export const GAMES = { x01, cricket, atc, doubles, parchis, killer, c121, checkouts, bobs27, shanghai, halveit, scoring, golf, baseball, mickey, warmup };
 
 // ---------------- společná logika tahů ----------------
 const isActive = (g, p) => { const E = GAMES[g.type]; return E.active ? E.active(p) : true; };

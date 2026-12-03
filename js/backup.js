@@ -11,6 +11,7 @@ export async function makeBackup({ clips = false } = {}) {
   const media = [];
   for (const k of await mediaKeys()) {
     if (!clips && String(k).startsWith('clip:')) continue;
+    if (String(k).startsWith('dbg:')) continue; // ladicí snímky se posílají zvlášť
     const b = await mediaGet(k); if (!b) continue;
     media.push({ k, type: b.type || '', data: toB64(await b.arrayBuffer()) });
   }

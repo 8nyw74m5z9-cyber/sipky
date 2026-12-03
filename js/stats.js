@@ -17,6 +17,7 @@ export function summarize(g) {
     const log = g.log.filter(e => e.p === i && !e.bull);
     const turns = g.turns.filter(t => t.p === i);
     const s = { darts: log.length, won: g.winner === i, targets: {} };
+    if (p.dset) s.dset = p.dset; // sada šipek, kterou hráč házel
     for (const e of log) if (e.tgt) {
       const t = s.targets[e.tgt] || (s.targets[e.tgt] = [0, 0]);
       t[0]++; if (e.hit) t[1]++;
@@ -74,10 +75,13 @@ export function saveGame(g) {
     id: g.started, date: Date.now(), type: g.type, title: gameName(g), opts: g.opts,
     players: g.players.map(p => p.name), winner: g.winner != null ? g.players[g.winner].name : null,
     sum: summarize(g),
+    // záznam šipek pro přehrání zápasu: [hráč, číslo, násobek, x, y, leg, tah, přes]
+    log: g.log.filter(e => !e.bull).map(e => [e.p, e.seg, e.mult, e.x, e.y, e.leg, e.turn, e.bust ? 1 : 0]),
   });
   // dlouhodobé statistiky: drží se až 3000 her; u starších než posledních 300 se zahodí jen body pro mapu zásahů
   if (h.length > 3000) h.splice(0, h.length - 3000);
   for (let i = 0; i < h.length - 300; i++) for (const s of Object.values(h[i].sum || {})) if (s.heat) delete s.heat;
+  for (let i = 0; i < h.length - 60; i++) if (h[i].log) delete h[i].log; // záznam šipek jen u posledních 60 her
   saveHistory(h);
 }
 
@@ -261,3 +265,18 @@ export function doubleOffsets(name) {
   for (const r of loadHistory()) { const s = r.sum && r.sum[name]; if (s && s.dOff) out.push(...s.dOff); }
   return out;
 }
+
+// srovnání sad šipek: X01 průměr, prvních 9 a doubly podle sady
+export function dartSetStats(name) {
+  const m = {};
+  for (const r of loadHistory()) {
+    const s = r.sum && r.sum[name]; if (!s || !s.dset) continue;
+    const o = m[s.dset] || (m[s.dset] = { name: s.dset, games: 0, pts: 0, d: 0, f9p: 0, f9d: 0, dA: 0, dH: 0 });
+    o.games++;
+    if (r.type === 'x01') { o.pts += s.points || 0; o.d += s.tDarts || 0; o.f9p += s.f9p || 0; o.f9d += s.f9d || 0; }
+    for (const [k, v] of Object.entries(s.targets || {})) if (/^(D\d+|Bull)$/.test(k)) { o.dA += v[0]; o.dH += v[1]; }
+  }
+  return Object.values(m).sort((a, b) => b.games - a.games);
+}
+
+export const recordByDate = d => loadHistory().find(r => r.date === d) || null;

@@ -124,3 +124,21 @@ Statistiky → Kam mířit na doubly (od 25 šipek mířených na double s kamer
 
 ## Kontrola kalibrace
 Když se telefon pohne nebo se výrazně změní světlo, ve hře se objeví upozornění s tlačítkem na kalibraci. Po nové kalibraci zmizí.
+
+## Rozehrání před zápasem
+Úvodní obrazovka → Rozehrání a zápas: každý hráč hodí 3 šipky na T20 (3×), D16, D20 a bull, počítají se zásahy. Pak tlačítko Začít zápas spustí hru nastavenou v Nové hře.
+
+## Handicap
+Nová hra → X01, víc hráčů: čip H u hráče přepíná 0 / 100 / 150 / 200 / 250 – o tolik méně má na začátku.
+
+## Velký displej (TV / tablet)
+Na tabletu nebo v prohlížeči televize otevři aplikaci → Spojení → Velký displej a zadej kód z telefonu. Ukazuje skóre zápasu přes celou obrazovku.
+
+## Moje šipky
+Profil → Moje šipky: přidej sady (např. 22 g, 24 g), vyber aktivní. Statistiky → Podle šipek ukáže, se kterou házíš líp.
+
+## Záznam zápasu
+Po hře tlačítko Záznam, nebo ve statistikách klepni na hru v seznamu posledních: zápas šipka po šipce (Předchozí / Další).
+
+## Ladění kamery
+Nastavení → Ladění kamery (zapnuto): když opravíš špatně spočítanou šipku, uloží se snímek. Po pár hrách dej Exportovat a soubor pošli – podle něj se doladí rozpoznávání.
