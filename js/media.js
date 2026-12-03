@@ -18,3 +18,4 @@ async function tx(mode, fn) {
 export const mediaPut = (key, blob) => tx('readwrite', s => s.put(blob, key));
 export const mediaGet = key => tx('readonly', s => s.get(key)).catch(() => null);
 export const mediaDel = key => tx('readwrite', s => s.delete(key)).catch(() => { });
+export const mediaKeys = () => tx('readonly', s => s.getAllKeys()).catch(() => []);

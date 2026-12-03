@@ -75,3 +75,20 @@ export function table(t) {
   return Object.values(row).sort((x, y) => y.pts - x.pts || (y.lf - y.la) - (x.lf - x.la) || h2h(x, y) || y.lf - x.lf);
 }
 export const nextMatch = t => t.matches.filter(m => !m.winner && m.a && m.b).sort((x, y) => x.round - y.round || x.id - y.id)[0] || null;
+
+// sloučení turnaje od kamaráda: stejný turnaj -> doplnit chybějící výsledky; žádný/ukončený -> převzít
+export function mergeTour(remote) {
+  if (!remote || !remote.id || !Array.isArray(remote.matches)) return { changed: false };
+  const t = loadTour();
+  if (!t || (t.id !== remote.id && (t.done || remote.id > t.id && !t.matches.some(m => m.winner)))) {
+    saveTour(remote); return { changed: true, adopted: true, t: remote };
+  }
+  if (t.id !== remote.id) return { changed: false, other: true };
+  let changed = false;
+  const todo = remote.matches.filter(m => m.winner).sort((a, b) => a.round - b.round || a.id - b.id);
+  for (const rm of todo) {
+    const lm = t.matches.find(m => m.id === rm.id);
+    if (lm && !lm.winner && lm.a === rm.a && lm.b === rm.b) { recordResult(t, rm.id, rm.winner, rm.legs); changed = true; }
+  }
+  return { changed, t: loadTour() };
+}

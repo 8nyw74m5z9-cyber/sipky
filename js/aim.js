@@ -41,3 +41,22 @@ export function biasText([bx, by]) {
   if (Math.abs(by) >= 4) parts.push(`${Math.round(Math.abs(by))} mm ${by > 0 ? 'dolů' : 'nahoru'}`);
   return parts.join(' a ') + ' od středu T20';
 }
+
+// ---------- doubly ----------
+function erf(x) { const t = 1 / (1 + 0.3275911 * Math.abs(x)), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return x >= 0 ? y : -y; }
+const Phi = z => 0.5 * (1 + erf(z / Math.SQRT2));
+const pBetween = (lo, hi, mu, sd) => Phi((hi - mu) / sd) - Phi((lo - mu) / sd);
+// offs = [[radiálně + ven, do strany], ...]; double je pás 162–170 mm (±4 mm od středu 166), do strany ±26 mm
+export function doubleAdvice(offs) {
+  if (!offs || offs.length < 25) return null;
+  const O = offs.slice(-500), mr = mean(O.map(o => o[0])), mt = mean(O.map(o => o[1]));
+  const sr = Math.max(2, Math.sqrt(mean(O.map(o => (o[0] - mr) ** 2)))), st = Math.max(2, Math.sqrt(mean(O.map(o => (o[1] - mt) ** 2))));
+  const side = c => pBetween(-26, 26, mt + c, st);
+  const at = (a, c = 0) => ({ hit: pBetween(-4, 4, mr + a, sr) * side(c), out: 1 - Phi((4 - (mr + a)) / sr) });
+  const now = at(0), real = O.filter(([dr, dt]) => Math.abs(dr) <= 4 && Math.abs(dt) <= 26).length / O.length;
+  let best = { a: 0, ...at(0, -mt) };
+  const val = v => v.hit - 0.35 * v.out; // venku je nula, uvnitř single – netrefa ven se trestá
+  best.a = Math.round(-mr); Object.assign(best, at(best.a, -mt));
+  for (let a = -14; a <= 6; a++) { const v = at(a, -mt); if (val(v) > val(best) + 0.002) best = { a, ...v }; }
+  return { n: O.length, real, now, best, bias: [mr, mt], sd: [sr, st] };
+}

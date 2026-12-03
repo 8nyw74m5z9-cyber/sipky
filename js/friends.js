@@ -92,6 +92,7 @@ export class Friends {
         if (c.authed) return;
         c.authed = true;
         c.send({ t: 'hello', name: this.myName(), keys: this.getKeys() });
+        if (this.onAuthed) this.onAuthed(id);
         this.onChange();
       });
       return;

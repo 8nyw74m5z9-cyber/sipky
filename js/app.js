@@ -3,7 +3,7 @@ import { CameraUnit, CAL_POINTS, defaultCalPoints, listCameras } from './camera.
 import { Fusion } from './detector.js';
 import { solveH, apply } from './homography.js';
 import { GAMES, newGame, addDart, nextTurn, gameName, turnTotal, hint, renderScore, announce } from './games.js';
-import { saveGame, knownPlayers, playerStats, removeRecord, loadHistory, deletePlayer, renamePlayer, playerRecords, monthlyStats, headToHead, summarize, exportPlayer, importData, historyKeys, recordsMissing, forgetRecords, recordKey, t20Offsets } from './stats.js';
+import { saveGame, knownPlayers, playerStats, removeRecord, loadHistory, deletePlayer, renamePlayer, playerRecords, monthlyStats, headToHead, summarize, exportPlayer, importData, historyKeys, recordsMissing, forgetRecords, recordKey, t20Offsets, doubleOffsets } from './stats.js';
 import { Friends, loadFriends } from './friends.js';
 import { Coach, METRICS, SOURCES, dartEffect } from './coach.js';
 import { introFor } from './walkon.js';
@@ -17,16 +17,17 @@ import { loadProfiles, addProfile, updateProfile, deleteProfile, profileByName, 
 import { Link } from './net.js';
 import { SimWorld, SimCamera } from './sim.js';
 import { applyLens } from './lens.js';
-import { aimAdvice, biasText } from './aim.js';
+import { aimAdvice, biasText, doubleAdvice } from './aim.js';
 import { weekPlan } from './training.js';
+import { makeBackup, backupInfo, restoreBackup, persistStorage } from './backup.js';
 import { BOT_LEVELS, isBot, botName, botDart, botAim } from './bot.js';
 import { dailyFor, markDaily, badgesOf, newBadges } from './challenges.js';
 import { Highlights, loadClips, clipBlob, deleteClip, canRecord } from './highlights.js';
 import { VoiceControl } from './voicectl.js';
-import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName } from './tour.js';
+import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 18';
+const VERSION = '3. 12. – 19';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -180,6 +181,10 @@ let packs = null;
 function loadPacks() { if (!packs) packs = fetch('voice/packs.json').then(r => r.json()).catch(() => [{ id: 'thomas', name: 'Thomas', desc: '' }]); return packs; }
 const clipCache = new Map();
 async function clipBuf(name) {
+  if (name.startsWith('name:')) { // jméno hráče nahrané v profilu
+    if (!clipCache.has(name)) clipCache.set(name, mediaGet('callname:' + name.slice(5)).then(b => { if (!b) throw new Error('none'); return b.arrayBuffer(); }).then(b => actx.decodeAudioData(b)).catch(e => { clipCache.delete(name); throw e; }));
+    return clipCache.get(name);
+  }
   name = (settings.callerPack || 'thomasdrsny') + '/' + name;
   if (!clipCache.has(name)) clipCache.set(name, fetch(`voice/${name}.mp3`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(b => actx.decodeAudioData(b)).catch(e => { clipCache.delete(name); throw e; }));
   return clipCache.get(name);
@@ -230,6 +235,8 @@ function callTurn(g, r) {
   speakSegs(c.text, lang, true); req();
 }
 // promluví a počká, až domluví
+// jméno nahrané v profilu (jinak vyvolávač jméno vynechá)
+function nameClip(n) { const pr = profileByName(n); return pr && pr.callname ? 'name:' + pr.id : null; }
 function neuralCall(g, r) {
   const lang = settings.caller === 'en' ? 'en' : 'cs';
   const c = x01Call(g, r, { lang, comments: settings.comments !== false, noReq: true });
@@ -241,12 +248,13 @@ function neuralCall(g, r) {
     const setWon = g.opts.sets > 1 && g.setOver;
     const legNo = g.opts.sets > 1 ? g.players.reduce((a, q) => a + q.legs, 0) : g.leg;
     steps.push(g.over ? 'match' : setWon ? `set${Math.min(11, g.setNo || 1)}` : `leg${Math.min(11, legNo)}`);
+    const nm = nameClip(p.name); if (nm) steps.push(nm);
   } else if (r.bust) steps.push('noscore');
   else steps.push(`n${Math.max(0, Math.min(180, t.total || 0))}`);
   neuralRest();
   function neuralRest() {
     // mluví jen nahraný vyvolávač – jméno ani komentář systémovým hlasem (jinak se hlas v půlce hlášky mění)
-    if (!r.legWon && !g.over && p.score >= 2 && p.score <= 170 && hint(g)) steps.push(`r${p.score}`);
+    if (!r.legWon && !g.over && p.score >= 2 && p.score <= 170 && hint(g)) { const nm = nameClip(p.name); if (nm) steps.push(nm); steps.push(`r${p.score}`); }
     neuralSay(custom ? steps.filter(x => typeof x !== 'string' || x[0] === 'r') : steps);
   }
 }
@@ -363,9 +371,22 @@ function onFriendMsg(id, m) {
     if (fresh) { undo = []; toast(`Zápas na dálku s ${who}`); go('game'); } else { persist(); renderGame(); }
     if (before === false && game.turnDone) callTurn(game, game.lastResult);
     persist();
+  } else if (m.t === 'mtour' && m.tour) {
+    const r = mergeTour(m.tour);
+    if (r.adopted) toast(`Turnaj od ${who}: ${r.t.name}`);
+    else if (r.changed) toast(`Turnaj: nové výsledky od ${who}`);
+    if (r.changed && screen === 'tour') renderTour(); else if (r.changed && screen === 'home') renderHome();
   } else if (m.t === 'mbye' && game && game.remote && game.remote.id === id) { toast(`${who} ukončil(a) zápas`); delete game.remote; persist(); renderGame(); }
 }
 let pendingInvite = null;
+let callRec = null;
+function saveCallname(blob) {
+  const id = profEdit;
+  return mediaPut('callname:' + id, blob).then(() => { clipCache.delete('name:' + id); updateProfile(id, p => { p.callname = true; }); toast('Jméno uloženo'); renderProfileEdit(); });
+}
+function tourShare() { const t = loadTour(); if (t && friends) friends.send({ t: 'mtour', tour: t }); }
+let persisted = false;
+persistStorage().then(v => { persisted = v; });
 
 function updateSources() {
   const s = new Set();
@@ -401,10 +422,39 @@ function stopCamera() {
 async function startDetection() {
   try {
     await ensureCamera();
-    if (cal && !cal.fresh && cam.ready) { if (!cam.running) cam.start(10); }
+    if (cal && !cal.fresh && cam.ready) { if (!cam.running) cam.start(10); setTimeout(() => calCheck(true), 1500); }
   } catch (e) { toast('Kamera: ' + e.message, 4000); }
   updateSources();
 }
+// ---------- kontrola kalibrace: porovná obraz terče se snímkem uloženým při kalibraci ----------
+const TH = 48;
+function camThumb() {
+  if (!cam || !cam.ready || !cam.canvas.width) return null;
+  try { cam.grab(); } catch { return null; }
+  const c = document.createElement('canvas'); c.width = c.height = TH;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(cam.canvas, 0, 0, TH, TH);
+  const d = x.getImageData(0, 0, TH, TH).data, g = new Array(TH * TH);
+  for (let i = 0; i < g.length; i++) g[i] = Math.round(0.3 * d[i * 4] + 0.59 * d[i * 4 + 1] + 0.11 * d[i * 4 + 2]);
+  return g;
+}
+function thumbCompare(a, b) {
+  const n = a.length, ma = a.reduce((s, v) => s + v, 0) / n, mb = b.reduce((s, v) => s + v, 0) / n;
+  let sab = 0, saa = 0, sbb = 0;
+  for (let i = 0; i < n; i++) { const x = a[i] - ma, y = b[i] - mb; sab += x * y; saa += x * x; sbb += y * y; }
+  return { ncc: sab / Math.sqrt(saa * sbb || 1), light: mb / (ma || 1) };
+}
+let calWarn = '', calChecked = 0;
+function calCheck(force) {
+  if (!cal || cal.fresh || cal.sim || !cal.thumb || !cam || !cam.running) return;
+  if (!force && Date.now() - calChecked < 180000) return;
+  if (game && (game.turn.length || game.turnDone)) return; // jen s prázdným terčem (šipky by obraz zkreslily)
+  calChecked = Date.now();
+  const t = camThumb(); if (!t) return;
+  const r = thumbCompare(cal.thumb, t);
+  const w = r.ncc < 0.75 ? 'Kamera se asi pohnula – zkontroluj kalibraci' : (r.light < 0.6 || r.light > 1.6) ? 'Změnilo se světlo – zkontroluj kalibraci, ať kamera počítá správně' : '';
+  if (w !== calWarn) { calWarn = w; if (w) { toast(w, 4500); beep(440, 0.2); } if (screen === 'game') renderGame(); }
+}
+setInterval(() => { if (screen === 'game') calCheck(false); }, 30000);
 
 // ---------- propojení telefonů ----------
 const coaches = new Set(); // připojené telefony s koučem
@@ -555,7 +605,7 @@ function renderHome() {
   const calOk = cal && !cal.fresh;
   app.innerHTML = `<div class="home">
     <div class="hero">${boardSVG()}<h1>Šipky</h1><p>Kamera počítá, ty házíš.</p><small class="ver">verze ${VERSION}</small></div>
-    ${dailyHTML()}
+    ${dailyHTML()}${backupNag()}
     <div class="menu">
       ${game && !game.over ? `<button class="btn primary" data-act="resume">${I.play}<span>Pokračovat · ${esc(gameName(game))}</span></button>` : ''}
       <button class="btn ${game && !game.over ? '' : 'primary'}" data-act="go" data-to="setup">${I.target}<span>Nová hra</span></button>
@@ -572,6 +622,11 @@ function renderHome() {
   </div>`;
 }
 
+function backupNag() {
+  const lb = +LS.get('sipky.lastBackup', 0);
+  if (loadHistory().length < 10 || (lb && Date.now() - lb < 30 * 864e5)) return '';
+  return `<button class="btn small nag" data-act="go" data-to="settings">${lb ? 'Záloha je starší než měsíc' : 'Data nejsou zálohovaná'} – zálohovat v Nastavení</button>`;
+}
 function dailyHTML() {
   const me = (loadProfiles()[0] || {}).name;
   if (!me) return '';
@@ -647,7 +702,7 @@ function renderTour() {
     }
     h += '</div>';
   }
-  h += `</div><button class="btn" data-act="tourdel">${I.x}<span>Ukončit a smazat turnaj</span></button></div>`;
+  h += `</div><p class="help small">Turnaj se sám posílá spárovaným kamarádům (Kamarádi), když mají aplikaci otevřenou – zápas může odehrát a zapsat kdokoli z nich.</p><button class="btn" data-act="tourdel">${I.x}<span>Ukončit a smazat turnaj</span></button></div>`;
   app.innerHTML = h;
 }
 
@@ -829,7 +884,7 @@ function renderGame() {
             <button class="btn ${kp.open ? 'sel' : ''}" data-act="kp" aria-label="Klávesnice">${I.keys}</button>
             <button class="btn primary" data-act="next"><span>Další</span>${I.chev}</button>
           </div>
-          ${kpHTML}
+          ${kpHTML}${calWarn ? `<button class="btn small nag" data-act="go" data-to="calib">${esc(calWarn)}</button>` : ''}
         </div>
         ${settings.source === 'sim' && settings.useCam ? `<div class="simrow"><button class="btn small" data-act="simthrow">${I.target}<span>Hod (simulace)</span></button><button class="btn small" data-act="simclear">${I.pull}<span>Vytáhnout</span></button><button class="btn small" data-act="preview">${I.eye}<span>Náhled</span></button></div>` : ''}
         <div class="panel scorecard">${renderScore(g)}</div>
@@ -956,9 +1011,10 @@ function setupZoom() {
   };
 }
 function applyCal() {
-  LS.set('sipky.cal', cal);
   const wasRunning = cam.running;
   cam.setCalibration(cal);
+  if (!cal.fresh && !cal.sim && cam.ready) { const t = camThumb(); if (t) { cal.thumb = t; calWarn = ''; } }
+  LS.set('sipky.cal', cal);
   if (!cal.fresh && cam.ready && !wasRunning) cam.start(10);
   updateSources();
 }
@@ -1093,6 +1149,7 @@ function goalsAfterSave(g) {
     if (t && t.id === g.tour.tid && g.winner != null) {
       const legs = g.type === 'x01' && g.opts.legs > 1 ? [g.players[0].legs, g.players[1].legs] : null;
       recordResult(t, g.tour.mid, g.players[g.winner].name, legs);
+      tourShare();
       if (t.done) setTimeout(() => { toast(`${t.name}: vítěz ${t.champion}!`, 5000); say(`Vítězem turnaje je ${t.champion}!`); }, 900);
     }
   }
@@ -1141,6 +1198,10 @@ function renderProfileEdit() {
     <h3>Logo</h3><div class="logos"><button class="lg ${!p.logo ? 'sel' : ''}" data-act="proflogo" data-k="">bez</button>${Object.entries(LOGOS).map(([k, [n]]) => `<button class="lg ${p.logo && p.logo.t === 'preset' && p.logo.k === k ? 'sel' : ''}" data-act="proflogo" data-k="${k}" title="${n}">${logoHTML({ ...p, logo: { t: 'preset', k } }, 40)}</button>`).join('')}${p.logo && p.logo.t === 'img' ? `<button class="lg sel">${logoHTML(p, 40)}</button>` : ''}</div>
     <label class="btn small imp">Nahrát vlastní logo (obrázek)<input type="file" id="lgfile" accept="image/*" hidden></label>
     <h3>Přezdívka</h3><div class="newprof"><input id="profnick" class="pname" value="${esc(p.nick || '')}" maxlength="24" autocomplete="off" placeholder="např. Kladivo"><button class="btn" data-act="profnick">Uložit</button></div>
+    <h3>Jméno pro vyvolávače</h3>
+    <p class="help small">Nahraj své jméno tak, jak ho má vyvolávač říkat (třeba „Robert!“ nebo přezdívku) – pak řekne „Robert… you require 40“. Bez nahrávky jméno vynechá.</p>
+    <div class="row">${callRec ? `<button class="btn primary" data-act="cnstop">${I.stop}<span>Nahrávám… stop</span></button>` : `<button class="btn" data-act="cnrec">${I.mic}<span>Nahrát mikrofonem</span></button>`}<label class="btn imp">Nahrát soubor<input type="file" id="cnfile" accept="audio/*" hidden></label></div>
+    ${p.callname ? `<div class="row"><button class="btn small" data-act="cnplay">${I.play}<span>Přehrát s vyvolávačem</span></button><button class="btn small" data-act="cndel">${I.trash}<span>Smazat</span></button></div>` : ''}
     <h3>Nástupní hudba</h3>`;
   if (p.music) h += `<div class="panel music"><div class="mname">${I.sound}<b>${esc(p.music.name)}</b></div>
       <div class="opt"><span>Začít od (s)</span><input id="mstart" class="numin" type="number" inputmode="numeric" min="0" step="1" value="${p.music.start || 0}"></div>
@@ -1253,6 +1314,16 @@ function renderStats() {
   }
   const dbl = Object.entries(s.targets).filter(([k]) => /^D\d+$|^Bull$/.test(k)).sort((a, b) => (parseInt(a[0].slice(1)) || 25) - (parseInt(b[0].slice(1)) || 25));
   if (dbl.length) {
+    const DA = doubleAdvice(doubleOffsets(statsPlayer));
+    if (DA) {
+      const pc = x => Math.round(x * 100) + ' %', [br, bt] = DA.bias, mm = v => Math.round(Math.abs(v));
+      const rad = Math.abs(br) < 2 ? 'na střed doublu' : `${mm(br)} mm ${br > 0 ? 'ven (mimo terč)' : 'dovnitř'}`;
+      const sid = Math.abs(bt) < 3 ? '' : ` a ${mm(bt)} mm ${bt > 0 ? 'po směru hodinových ručiček' : 'proti směru hodinových ručiček'}`;
+      const adv = DA.best.a === 0 && Math.abs(bt) < 3 ? 'Míříš dobře, zlepšit jde jen menší rozptyl.' :
+        `Miř ${DA.best.a < 0 ? `o ${-DA.best.a} mm víc dovnitř` : DA.best.a > 0 ? `o ${DA.best.a} mm víc ven` : 'radiálně stejně'}${Math.abs(bt) >= 3 ? ` a o ${mm(bt)} mm ${bt > 0 ? 'proti směru hodin' : 'po směru hodin'}` : ''} → podle modelu trefy ${pc(DA.now.hit)} → ${pc(DA.best.hit)}, ven za nulu ${pc(DA.now.out)} → ${pc(DA.best.out)}.`;
+      h += `<h3>Kam mířit na doubly · ${DA.n} šipek</h3><div class="panel"><p>Trefuješ <b>${pc(DA.real)}</b>. Šipky ti padají v průměru ${rad}${sid}, rozptyl ±${mm(DA.sd[0])} mm do hloubky a ±${mm(DA.sd[1])} mm do strany. Ven (za 0) jde ${pc(DA.now.out)} šipek.</p><p><b>${adv}</b></p>
+        <p class="help small">Double je široký jen 8 mm. Mířit kousek dovnitř se vyplatí i za cenu pár tref: netrefa uvnitř je single a dá se dál zavírat, venku je to nula.</p></div>`;
+    }
     h += `<h3>Úspěšnost na double</h3><div class="dbl">${dbl.map(([k, [a, hh2]]) => `<div class="dc"><b>${k}</b><div class="bar"><i style="width:${a ? hh2 / a * 100 : 0}%"></i></div><span>${pct(hh2, a)} <small>${hh2}/${a}</small></span></div>`).join('')}</div>`;
   }
   const OT = { 'atc-any': 'Around the Clock (nejméně šipek)', 'atc-single': 'ATC single', 'atc-double': 'ATC double', 'atc-triple': 'ATC treble', doubles: 'Doublové kolečko (nejméně šipek)', 'doubles-pct': 'Doublové kolečko s limitem (úspěšnost %)', bobs27: "Bob's 27", shanghai: 'Shanghai', halveit: 'Halve-It', scoring: 'Sčítání', parchis: 'Parchís (nejvíc vyhození v jedné hře)', killer: 'Killer (vzaté životy)', c121: '121 (nejvyšší zavřený cíl)', checkouts: 'Náhodná zavření (úspěšnost %)', golf: 'Golf (nejméně ran)', baseball: 'Baseball (body)', mickey: 'Mickey Mouse (body)' };
@@ -1349,6 +1420,7 @@ function setupFriends() {
     onDelete: keys => { forgetRecords(keys); if (screen === 'stats') renderStats(); },
     onChange: () => { if (screen === 'friends') renderFriends(); else if (screen === 'home') renderHome(); },
     onMessage: (id, m) => onFriendMsg(id, m),
+    onAuthed: id => { const t = loadTour(); if (t) friends.sendTo(id, { t: 'mtour', tour: t }); },
     onPaired: name => { pairMsg = ''; toast(`Spárováno s: ${name}`); beep(1320, 0.12); if (screen === 'friends') renderFriends(); },
   });
   return friends;
@@ -1680,6 +1752,12 @@ function renderSettings() {
       return `<div class="opt"><span>Anglický hlas</span><select id="vsel_en" class="vsel">${V.map(v => `<option value="${esc(v.voiceURI)}" ${cur && cur.voiceURI === v.voiceURI ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')}</select></div>
       <p class="help small">Nejlíp zní britský mužský hlas (na iPhonu „Daniel“ nebo „Arthur“, ideálně vylepšená verze, stáhneš ho v Předčítaném obsahu → Hlasy → Angličtina → Angličtina (Spojené království)).</p>`;
     })() : ''}
+    <h3>Záloha dat</h3>${(() => {
+      const lb = +LS.get('sipky.lastBackup', 0), days = lb ? Math.floor((Date.now() - lb) / 864e5) : null;
+      return `<p class="help small">Všechno (hry, profily, cíle, nastavení, kalibrace, hudba, zvuky) je jen v tomto telefonu. Záloha je jeden soubor – ulož ho do Souborů / iCloudu. ${lb ? `Poslední záloha: ${days === 0 ? 'dnes' : `před ${days} dny`}.` : '<b>Zatím žádná záloha.</b>'} ${persisted ? 'iOS má data trvale uložená.' : ''}</p>
+      <div class="row"><button class="btn" data-act="backup">${I.share}<span>Zálohovat</span></button><label class="btn imp">Obnovit ze zálohy<input type="file" id="bkfile" accept=".json,application/json" hidden></label></div>
+      <div class="opt"><span>Do zálohy i videa momentů</span><div class="seg"><button class="${settings.bkClips ? 'sel' : ''}" data-act="setb" data-k="bkClips" data-v="1">Ano</button><button class="${!settings.bkClips ? 'sel' : ''}" data-act="setb" data-k="bkClips" data-v="0">Ne</button></div></div>`;
+    })()}
     <h3>Vlastní zvuky</h3><p class="help small">Místo hlasu se při události přehraje tvůj zvuk (mp3, pár vteřin) – třeba vlastní nahrané „Sto osmdesát!“. Po něm volač dořekne zbytek.</p>
     <div class="snds">${SOUND_EVENTS.map(([k, n]) => `<div class="snd"><span>${n}</span>${settings.sounds && settings.sounds[k] ? `<small>${esc(settings.sounds[k])}</small><button class="ic" data-act="sndtest" data-k="${k}">${I.play}</button><button class="ic" data-act="snddel" data-k="${k}">${I.trash}</button>` : '<small>hlas</small>'}<label class="btn small">${settings.sounds && settings.sounds[k] ? 'Změnit' : 'Nahrát'}<input type="file" id="sndf-${k}" accept="audio/*,.mp3,.m4a,.wav" hidden></label></div>`).join('')}</div>
     <h3>Hlas</h3>${(() => {
@@ -1776,7 +1854,7 @@ const actions = {
   profgdel: el => { updateProfile(profEdit, p => p.goals.splice(+el.dataset.i, 1)); renderProfileEdit(); },
   profdel: () => {
     const p = loadProfiles().find(q => q.id === profEdit);
-    if (p && confirm(`Smazat profil ${p.name}? Odehrané hry ve statistikách zůstanou.`)) { mediaDel('walkon:' + p.id); deleteProfile(p.id); profEdit = null; renderProfiles(); }
+    if (p && confirm(`Smazat profil ${p.name}? Odehrané hry ve statistikách zůstanou.`)) { mediaDel('walkon:' + p.id); mediaDel('callname:' + p.id); deleteProfile(p.id); profEdit = null; renderProfiles(); }
   },
   resume: () => { undo = []; go('game'); },
   settype: el => { setup.type = el.dataset.type; LS.set('sipky.setup', setup); renderSetup(); },
@@ -1789,6 +1867,28 @@ const actions = {
   padd: () => { if (setup.players.length >= 8) return toast('Nejvíc 8 hráčů'); let k = 1; while (setup.players.includes('Host ' + k)) k++; setup.players.push('Host ' + k); LS.set('sipky.setup', setup); renderSetup(); },
   setpack: el => { settings.callerPack = el.dataset.id; saveSettings(); renderPacks(); },
   packtry: el => { unlockAudio(); const was = settings.callerPack, v = settings.voice; settings.callerPack = el.dataset.id; settings.voice = true; neuralSay(['n180', 'n60', 'r104', 'leg1']).finally(() => { settings.voice = v; }); settings.callerPack = was; },
+  backup: async () => {
+    toast('Připravuji zálohu…');
+    try {
+      const b = await makeBackup({ clips: !!settings.bkClips }), I2 = backupInfo(b), d = new Date();
+      await shareJSON(b, `sipky_zaloha_${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}.json`, `Záloha Šipek: ${I2.games} her, ${I2.files} souborů`);
+      LS.set('sipky.lastBackup', Date.now()); renderSettings();
+    } catch (e) { shareErr(e); }
+  },
+  cnrec: async () => {
+    unlockAudio();
+    try {
+      const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true } });
+      const rec = new MediaRecorder(st), ch = [];
+      rec.ondataavailable = e => { if (e.data.size) ch.push(e.data); };
+      rec.onstop = () => { st.getTracks().forEach(t => t.stop()); callRec = null; const b = new Blob(ch, { type: rec.mimeType || 'audio/mp4' }); if (b.size) saveCallname(b); else renderProfileEdit(); };
+      rec.start(); callRec = rec; renderProfileEdit();
+      setTimeout(() => { if (callRec === rec) rec.stop(); }, 4000); // nejvýš 4 s
+    } catch { toast('Mikrofon není povolený'); }
+  },
+  cnstop: () => { if (callRec) callRec.stop(); },
+  cnplay: () => { unlockAudio(); const p = loadProfiles().find(q => q.id === profEdit); if (!p) return; const v = settings.voice; settings.voice = true; neuralSay(['n100', 'name:' + p.id, 'r40']).finally(() => { settings.voice = v; }); },
+  cndel: () => { mediaDel('callname:' + profEdit); clipCache.delete('name:' + profEdit); updateProfile(profEdit, p => { delete p.callname; }); renderProfileEdit(); },
   vctoggle: () => { if (vc.on) { vc.stop(); vcState = 'paused'; } else { vcState = 'off'; vc.start(); } updateCamChips(); },
   clipdel: el => { if (confirm('Smazat tento moment?')) { deleteClip(+el.dataset.id); renderClips(); } },
   clipshare: async el => {
@@ -1817,6 +1917,7 @@ const actions = {
     const S = tourSetup; S.type = document.getElementById('tourtype').value; S.name = document.getElementById('tourname').value.trim();
     if (S.players.length < 2) return toast('Aspoň 2 hráči');
     createTour({ name: S.name, kind: S.kind, type: S.type, opts: { ...GAMES[S.type].defaults, ...(setup.optsByType?.[S.type] || {}) }, players: S.players, twice: S.twice });
+    tourShare();
     renderTour();
   },
   tourplay: el => {
@@ -1935,6 +2036,7 @@ document.addEventListener('change', e => {
     }).catch(() => toast('Hudbu se nepodařilo uložit'));
     return;
   }
+  if (id === 'cnfile' && e.target.files[0]) { const f = e.target.files[0]; if (f.size > 2e6) return toast('Nahrávka je moc dlouhá (stačí 1–2 s)'); saveCallname(f); return; }
   if (id === 'lgfile' && e.target.files[0]) {
     resizeLogo(e.target.files[0]).then(src => { updateProfile(profEdit, p => { p.logo = { t: 'img', src }; }); toast('Logo nahráno'); renderProfileEdit(); }).catch(() => toast('Obrázek nejde načíst'));
     return;
@@ -1949,6 +2051,16 @@ document.addEventListener('change', e => {
   if (id === 'mstart') { const v = Math.max(0, Math.round(+e.target.value || 0)); updateProfile(profEdit, p => { if (p.music) p.music.start = v; }); return; }
   if (id === 'vsel') { settings.voiceURI = e.target.value || null; saveSettings(); return; }
   if (id === 'vrate' || id === 'vpitch') { settings[id === 'vrate' ? 'rate' : 'pitch'] = +e.target.value; saveSettings(); renderSettings(); return; }
+  if (id === 'bkfile' && e.target.files[0]) {
+    e.target.files[0].text().then(async t => {
+      let b; try { b = JSON.parse(t); } catch { return toast('Soubor nejde přečíst'); }
+      if (!b || b.app !== 'sipky-backup') return toast('Tohle není záloha Šipek');
+      const I2 = backupInfo(b);
+      if (!confirm(`Obnovit zálohu z ${new Date(I2.date).toLocaleString('cs-CZ')} (${I2.games} her, ${I2.files} souborů)? Současná data v telefonu se nahradí.`)) return;
+      try { await restoreBackup(b); toast('Záloha obnovena'); setTimeout(() => location.reload(), 800); } catch (err) { toast(err.message || 'Obnova se nepovedla'); }
+    });
+    return;
+  }
   if (e.target.id !== 'impfile' || !e.target.files[0]) return;
   e.target.files[0].text().then(t => {
     let r; try { r = importData(JSON.parse(t)); } catch { r = { err: 'Soubor nejde přečíst' }; }

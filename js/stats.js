@@ -1,5 +1,5 @@
 import { GAMES, gameName } from './games.js';
-import { regionCenter } from './board.js';
+import { regionCenter, ORDER } from './board.js';
 const T20C = regionCenter(20, 3);
 
 const KEY = 'sipky.history';
@@ -21,6 +21,11 @@ export function summarize(g) {
       const t = s.targets[e.tgt] || (s.targets[e.tgt] = [0, 0]);
       t[0]++; if (e.hit) t[1]++;
     }
+    // šipky mířené na double: odchylka od středu doublu – radiálně (+ ven) a do strany (+ po směru hodin), v mm
+    s.dOff = log.filter(e => /^D\d+$/.test(e.tgt) && e.x != null).map(e => {
+      const n = +e.tgt.slice(1), a = ORDER.indexOf(n) * 18, ang = ((Math.atan2(e.x, -e.y) * 180 / Math.PI) - a + 540) % 360 - 180;
+      return [Math.round(Math.hypot(e.x, e.y) - 166), Math.round(ang * Math.PI / 180 * 166)];
+    }).filter(([dr, dt]) => Math.abs(dr) < 80 && Math.abs(dt) < 80);
     if (g.type === 'x01') {
       s.points = turns.reduce((a, t) => a + t.total, 0);
       s.tDarts = turns.reduce((a, t) => a + t.darts, 0);
@@ -248,5 +253,11 @@ export const TYPE_NAMES = Object.fromEntries(Object.entries(GAMES).map(([k, v]) 
 export function t20Offsets(name) {
   const out = [];
   for (const r of loadHistory()) { const s = r.sum && r.sum[name]; if (s && s.t20) out.push(...s.t20); }
+  return out;
+}
+
+export function doubleOffsets(name) {
+  const out = [];
+  for (const r of loadHistory()) { const s = r.sum && r.sum[name]; if (s && s.dOff) out.push(...s.dOff); }
   return out;
 }

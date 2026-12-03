@@ -112,3 +112,15 @@ X01 → Na sety (2–4; legy = legy na set) a Kdo začíná → Bull o začátek
 
 ## Zpomalený hod
 Trénink s koučem → po hodu „Přehrát poslední hod zpomaleně“: 4× zpomaleně s kostrou, červený kroužek ukáže, kde je chyba.
+
+## Záloha dat
+Nastavení → Záloha dat → Zálohovat: vznikne jeden soubor, ulož ho do Souborů / iCloudu. Obnova: Obnovit ze zálohy → vybrat soubor (současná data se nahradí). Na domovské obrazovce se připomene, když záloha chybí nebo je starší než měsíc.
+
+## Jméno pro vyvolávače
+Profily → hráč → Jméno pro vyvolávače: nahraj mikrofonem (max 4 s) nebo souborem. Vyvolávač pak říká „Robert… you require 40“.
+
+## Kam mířit na doubly
+Statistiky → Kam mířit na doubly (od 25 šipek mířených na double s kamerou nebo klepnutím do terče): kam ti šipky na doubly padají a o kolik mm mířit dovnitř.
+
+## Kontrola kalibrace
+Když se telefon pohne nebo se výrazně změní světlo, ve hře se objeví upozornění s tlačítkem na kalibraci. Po nové kalibraci zmizí.
