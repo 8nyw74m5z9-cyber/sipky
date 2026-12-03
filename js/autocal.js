@@ -8,7 +8,13 @@ import { CAL_POINTS } from './camera.js';
 
 const RED = 1, GREEN = 2;
 
-function classify(data, W, H) {
+// barevné profily: přísný (denní světlo), teplý (zářivky/žárovky posunou červenou k oranžové), vybledlý (šero, starý terč)
+const PROFILES = [
+  { rs: 0.38, rLo: 18, rHi: 335, gs: 0.3, gLo: 70, gHi: 180, c: 12 },
+  { rs: 0.3, rLo: 30, rHi: 328, gs: 0.22, gLo: 62, gHi: 195, c: 10 },
+  { rs: 0.2, rLo: 26, rHi: 320, gs: 0.14, gLo: 58, gHi: 205, c: 7 },
+];
+function classify(data, W, H, P = PROFILES[0]) {
   const cls = new Uint8Array(W * H), lum = new Uint8Array(W * H);
   // vyvážení bílé (šedý svět), aby teplé nebo studené světlo neposunulo barvy
   let sr = 0, sg = 0, sb = 0;
@@ -20,12 +26,12 @@ function classify(data, W, H) {
     const r = data[p] * kr, g = data[p + 1] * kg, b = data[p + 2] * kb;
     lum[i] = (r * 3 + g * 6 + b) / 10;
     const mx = Math.max(r, g, b), mn = Math.min(r, g, b), c = mx - mn;
-    if (c < 12 || mx < 24) continue;
+    if (c < P.c || mx < 24) continue;
     const s = c / mx;
     let h = mx === r ? 60 * ((g - b) / c) : mx === g ? 60 * ((b - r) / c + 2) : 60 * ((r - g) / c + 4);
     if (h < 0) h += 360;
-    if (s > 0.38 && (h < 18 || h > 335)) cls[i] = RED;
-    else if (s > 0.3 && h > 70 && h < 180) cls[i] = GREEN;
+    if (s > P.rs && (h < P.rLo || h > P.rHi)) cls[i] = RED;
+    else if (s > P.gs && h > P.gLo && h < P.gHi) cls[i] = GREEN;
   }
   return { cls, lum };
 }
@@ -269,15 +275,19 @@ function verify(Hb, cls, lum, W, H) {
 // imageData: { data, width, height }. Vrací { ok, pts (normované jako cal.pts), score, msg }.
 export function autoCalibrate(img) {
   const W = img.width, H = img.height;
-  const { cls, lum } = classify(img.data, W, H);
-  const blobs = findBlobs(cls, W, H);
-  if (!blobs.length) return { ok: false, msg: 'Terč nevidím – v obraze nejsou červená a zelená pole.' };
-  // zkusí několik barevných shluků (terč, ale i červené/zelené věci kolem), vezme nejlepší výsledek
+  // zkusí barevné profily a v každém několik barevných shluků (terč, ale i červené/zelené věci kolem)
   let best = null;
-  for (const blob of blobs) {
-    const r = tryBlob(blob, cls, lum, W, H);
-    if (!best || (r.ok && !best.ok) || (r.ok === best.ok && (r.score || 0) > (best.score || 0))) best = r;
-    if (r.ok && r.score > 0.9) break;
+  const better = r => r && (!best || (r.ok && !best.ok) || (r.ok === best.ok && (r.score || 0) > (best.score || 0)));
+  for (let pi = 0; pi < PROFILES.length; pi++) {
+    const { cls, lum } = classify(img.data, W, H, PROFILES[pi]);
+    const blobs = findBlobs(cls, W, H);
+    if (!blobs.length) { if (!best) best = { ok: false, msg: 'Terč nevidím – v obraze nejsou červená a zelená pole.' }; continue; }
+    for (const blob of blobs) {
+      const r = tryBlob(blob, cls, lum, W, H);
+      if (better(r)) best = Object.assign(r, { prof: pi });
+      if (r && r.ok && r.score > 0.9) return best;
+    }
+    if (best && best.ok && best.score > 0.82) return best;
   }
   return best;
 }

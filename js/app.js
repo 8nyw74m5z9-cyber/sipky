@@ -29,7 +29,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 22';
+const VERSION = '3. 12. – 23';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -583,6 +583,8 @@ function findTurnStart() {
   }
   return null;
 }
+// celý snímek z kamery (do 1280 px) pro ladění automatické kalibrace
+const autoShot = src => { const w = src.videoWidth || src.width, h = src.videoHeight || src.height, k = Math.min(1, 1280 / Math.max(w, h)); const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c; };
 const dbgOn = () => settings.camDebug && settings.useCam && cam && cam.running && cal && !cal.sim;
 const dbgInfo = (kind, a, b) => ({ kind, det: a ? dartLabel(a) : null, detXY: a ? [a.x, a.y] : null, fix: b ? dartLabel(b) : null, fixXY: b ? [b.x, b.y] : null, cal: cal && cal.pts, game: game && game.type });
 function replaceDart(i, d) {
@@ -2261,7 +2263,9 @@ const actions = {
       toast('Terč nalezen – zkontroluj, že síť sedí na drátech', 3500);
     } else {
       if (r.pts) { cal.pts = r.pts; LS.set('sipky.cal', cal); }
-      if (quiet !== true || r.pts) toast(r.msg, 4000);
+      if (quiet !== true || r.pts) toast(r.msg + ' Snímek jsem uložil do Ladění kamery.', 5000);
+      // snímek, na kterém hledání selhalo, do ladicího exportu (Nastavení → Ladění kamery)
+      if (!sim && quiet !== true) logSample({ canvas: autoShot(cam.source), grab() { } }, { kind: 'autocal', msg: r.msg, score: r.score || 0, cal: r.pts || null, src: [cam.source.videoWidth || cam.source.width, cam.source.videoHeight || cam.source.height] });
     }
   },
   calrot: el => {
