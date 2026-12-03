@@ -18,7 +18,7 @@ import { Link } from './net.js';
 import { SimWorld, SimCamera } from './sim.js';
 import { applyLens } from './lens.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 13';
+const VERSION = '3. 12. – 14';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -140,21 +140,22 @@ async function playSound(key) {
 // po náhozu: X01 má volače a komentátora (česky/anglicky), ostatní hry svoje hlášení
 function callTurn(g, r) {
   if (g.type !== 'x01') return say(announce(g, r));
-  const lang = settings.caller === 'en' ? 'en' : 'cs';
-  const c = x01Call(g, r, { lang, comments: settings.comments !== false });
+  const lang = settings.caller === 'en' ? 'en' : 'cs', numsEn = settings.numLang !== 'cs';
+  const c = x01Call(g, r, { lang, comments: settings.comments !== false, reqEn: numsEn });
+  const req = () => { if (c.req) speakSegs(c.req, 'en', false); }; // „Robert, you require one hundred and four“
   if (c.event && settings.sounds && settings.sounds[c.event]) {
     if (window.speechSynthesis) speechSynthesis.cancel();
-    playSound(c.event).then(okp => say(okp ? c.tail : c.text, lang));
+    playSound(c.event).then(okp => { speakSegs(okp ? c.tail : c.text, lang, true); req(); });
     return;
   }
-  if (c.event === '180' && (lang === 'en' || settings.numLang !== 'cs') && settings.voice && window.speechSynthesis) {
+  if (c.event === '180' && (lang === 'en' || numsEn) && settings.voice && window.speechSynthesis) {
     // dlouze protažené maximum jako v televizi
     speechSynthesis.cancel();
     const u = utter('One hundred... and eighty!', 'en'); u.rate = Math.max(0.6, (settings.rate || 1) * 0.72); u.pitch = Math.min(1.6, (settings.pitch || 1) * 1.15);
-    speechSynthesis.speak(u); if (c.tail) speakSegs(c.tail, lang, false);
+    speechSynthesis.speak(u); if (c.tail) speakSegs(c.tail, lang, false); req();
     return;
   }
-  say(c.text, lang);
+  speakSegs(c.text, lang, true); req();
 }
 // promluví a počká, až domluví
 function sayWait(t) {
