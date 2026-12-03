@@ -29,7 +29,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 21';
+const VERSION = '3. 12. – 22';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -71,7 +71,7 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } },
 };
-const settings = Object.assign({ voice: true, sound: true, useCam: true, source: 'camera', deviceId: null, walkon: true, voiceURI: null, rate: 1.05, pitch: 1, caller: 'cs', comments: true, voiceEnURI: null, sounds: {}, numLang: 'en', bounce: true, clips: true, voiceCtl: false, neural: true, callerPack: 'thomasdrsny', camDebug: true, review: true }, LS.get('sipky.settings', {}));
+const settings = Object.assign({ voice: true, sound: true, useCam: true, source: 'camera', deviceId: null, walkon: true, voiceURI: null, rate: 1.05, pitch: 1, caller: 'cs', comments: true, voiceEnURI: null, sounds: {}, numLang: 'en', bounce: true, clips: true, voiceCtl: false, neural: true, callerPack: 'thomasdrsny', camDebug: true, review: true, precheck: true }, LS.get('sipky.settings', {}));
 const saveSettings = () => LS.set('sipky.settings', settings);
 let cal = LS.get('sipky.cal', null);
 let setup = LS.get('sipky.setup', { type: 'x01', opts: {}, players: ['Hráč 1'] });
@@ -309,9 +309,11 @@ let lastCamText = '';
 const fusion = new Fusion((tip, evs) => {
   const d = makeDart(tip[0], tip[1], 'cam');
   if (screen === 'game' && game && !game.over) { if (remoteBlocked()) return; registerDart(d, true); lastCamDart = Date.now(); }
+  else if (screen === 'check' && chk) chkDart(d);
   else { lastCamText = dartLabel(d) + (evs.length > 1 ? ` (${evs.length} kamery)` : ''); beep(990); if (screen === 'calib') updateCalibStatus(); }
 }, (ev) => {
   if (screen === 'calib') { lastCamText = ev.type === 'takeout' ? 'Šipky vytaženy' : 'Změna obrazu'; updateCalibStatus(); }
+  if (screen === 'check' && chk && ev.type === 'takeout' && chk.darts.length && !chk.takeout) { chk.takeout = true; beep(1180, 0.1); renderCheck(); }
   if (screen !== 'game' || !game || game.over || remoteBlocked()) return;
   // odražená šipka: kamera viděla let šipky, ale v terči nic nezůstalo -> mimo (za 0)
   if (ev.type === 'bounce') {
@@ -638,7 +640,7 @@ function go(s) {
 
 function render() {
   if (role === 'camera' && screen !== 'link' && screen !== 'calib') screen = 'calib';
-  ({ home: renderHome, setup: renderSetup, game: renderGame, calib: renderCalib, stats: renderStats, link: renderLink, settings: renderSettings, profiles: renderProfiles, friends: renderFriends, coach: renderCoach, tour: renderTour, clips: renderClips, plan: renderPlan, tv: renderTV, replay: renderReplay, season: renderSeason })[screen]();
+  ({ home: renderHome, setup: renderSetup, game: renderGame, calib: renderCalib, stats: renderStats, link: renderLink, settings: renderSettings, profiles: renderProfiles, friends: renderFriends, coach: renderCoach, tour: renderTour, clips: renderClips, plan: renderPlan, tv: renderTV, replay: renderReplay, season: renderSeason, check: renderCheck })[screen]();
 }
 
 // ---------- domů ----------
@@ -652,6 +654,7 @@ function renderHome() {
       <button class="btn ${game && !game.over ? '' : 'primary'}" data-act="go" data-to="setup">${I.target}<span>Nová hra</span></button>
       ${setup.type !== 'warmup' && GAMES[setup.type] ? `<button class="btn" data-act="warmup">${I.play}<span class="grow">Rozehrání a zápas</span><small class="ok">${esc(GAMES[setup.type].title.split(' (')[0])}</small></button>` : ''}
       <button class="btn" data-act="go" data-to="plan">${I.chart}<span class="grow">Tréninkový plán</span></button>
+      ${settings.useCam ? `<button class="btn" data-act="chkcheck">${I.eye}<span class="grow">Kontrola kamery</span>${(() => { const l = LS.get(CHK_KEY, null); return l && !l.skipped && Date.now() - l.t < CHK_EVERY ? '<small class="ok">zkontrolováno</small>' : ''; })()}</button>` : ''}
       <button class="btn" data-act="go" data-to="season">${I.chart}<span class="grow">Sezóna</span>${seasonLeader() ? `<small class="ok">${esc(seasonLeader())}</small>` : ''}</button>
       <button class="btn" data-act="go" data-to="tour">${I.trophy}<span class="grow">Turnaj a liga</span>${loadTour() && !loadTour().done ? '<span class="ok">běží</span>' : ''}</button>
       <button class="btn" data-act="go" data-to="coach">${I.coach}<span class="grow">Trénink s koučem</span></button>
@@ -694,6 +697,93 @@ function renderPlan() {
       ${!d.done && !d.past ? `<button class="chip" data-act="planplay" data-i="${d.i}">Začít</button>` : ''}</div>`).join('')}</div>
     <p class="help small">Plán se každé pondělí sestaví znovu podle statistik. Doubly počítají šipky na double ve všech hrách, zavření pokusy o zavření v X01.</p></div>`;
   app.innerHTML = h;
+}
+
+// ---------- kontrola kamery před hrou: kalibrace sedí? + 3 zkušební šipky ----------
+let chk = null; // { darts: [{ d, ok, fix }], fixing: číslo šipky | 'new' | null, takeout, cal, then }
+let chkBypass = false;
+const CHK_KEY = 'sipky.lastCheck', CHK_EVERY = 3 * 3600e3;
+function needCheck() {
+  if (chkBypass || !settings.useCam || !settings.precheck || role !== 'main') return false;
+  const l = LS.get(CHK_KEY, null);
+  return !l || Date.now() - l.t > CHK_EVERY;
+}
+// spustí akci až po kontrole (nebo hned, když kontrola není potřeba)
+function withCheck(fn) { if (!needCheck()) return fn(); openCheck(() => { chkBypass = true; try { fn(); } finally { chkBypass = false; } }); }
+function openCheck(then) {
+  chk = { darts: [], fixing: null, takeout: false, cal: { k: 'wait', t: 'Spouštím kameru…' }, then: then || null };
+  go('check');
+  startDetection().then(() => setTimeout(() => { if (chk) { chk.cal = calStatus(); renderCheck(); } }, 1200));
+}
+function calStatus() {
+  const camOn = (cam && cam.running) || fusion.sources.size > (cam && cam.running ? 1 : 0);
+  if (!camOn) return { k: 'bad', t: 'Kamera neběží – zkontroluj povolení kamery nebo spojení s druhým telefonem.' };
+  if (!(cam && cam.running)) return { k: 'ok', t: 'Počítá kamera na druhém telefonu (kalibrace se kontroluje tam).' };
+  if (!cal || cal.fresh) return { k: 'bad', t: 'Kamera ještě není zkalibrovaná.' };
+  if (cal.sim) return { k: 'ok', t: 'Simulace – kalibrace v pořádku.' };
+  if (!cal.thumb) return { k: 'warn', t: 'Kalibrace je ze starší verze bez kontrolního snímku – pro jistotu ji udělej znovu.' };
+  const t = camThumb(); if (!t) return { k: 'warn', t: 'Nepodařilo se porovnat obraz.' };
+  const r = thumbCompare(cal.thumb, t), pc = Math.round(Math.max(0, r.ncc) * 100);
+  if (r.ncc < 0.75) return { k: 'bad', t: `Kamera se pohnula (shoda s kalibrací ${pc} %) – udělej kalibraci.` };
+  if (r.light < 0.6 || r.light > 1.6) return { k: 'warn', t: `Jiné světlo než při kalibraci (${Math.round(r.light * 100)} %) – může počítat hůř.` };
+  return { k: r.ncc < 0.85 ? 'warn' : 'ok', t: `Kamera je na místě (shoda s kalibrací ${pc} %).` };
+}
+function chkDart(d) {
+  if (!chk || chk.darts.length >= 3) return;
+  chk.darts.push({ d, ok: null }); beep(990);
+  renderCheck();
+}
+function chkTap(x, y) {
+  if (!chk || chk.fixing == null) return;
+  const f = makeDart(x, y, 'manual');
+  if (chk.fixing === 'new') {
+    if (chk.darts.length >= 3) return;
+    chk.darts.push({ d: null, ok: false, fix: f });
+    if (dbgOn()) logSample(cam, { ...dbgInfo('missed', null, f), check: true });
+  } else {
+    const e = chk.darts[chk.fixing]; if (!e) return;
+    e.ok = false; e.fix = f;
+    if (dbgOn()) logSample(cam, { ...dbgInfo('wrong', e.d, f), check: true });
+  }
+  chk.fixing = null; renderCheck();
+}
+function chkVerdict() {
+  const D = chk.darts, judged = D.filter(e => e.ok != null);
+  if (D.length < 3 || judged.length < 3) return null;
+  const good = D.filter(e => e.ok).length, off = D.filter(e => e.d && e.fix && e.d.x != null);
+  let shift = null;
+  if (off.length >= 2) {
+    const dx = off.reduce((a, e) => a + e.d.x - e.fix.x, 0) / off.length, dy = off.reduce((a, e) => a + e.d.y - e.fix.y, 0) / off.length, m = Math.hypot(dx, dy);
+    if (m > 8) shift = `Kamera posouvá zásahy asi o ${Math.round(m)} mm ${Math.abs(dy) > Math.abs(dx) ? (dy < 0 ? 'nahoru' : 'dolů') : (dx > 0 ? 'doprava' : 'doleva')} – kalibrace to spraví.`;
+  }
+  const k = good === 3 ? 'ok' : good === 2 ? 'warn' : 'bad';
+  const t = good === 3 ? 'Kamera počítá správně, můžeš hrát.' : good === 2 ? 'Většinou správně – můžeš hrát, chyby oprav klepnutím na hod.' : 'Kamera se plete – doporučuji kalibraci.';
+  return { k, t, good, shift };
+}
+function renderCheck() {
+  if (screen !== 'check' || !chk) return;
+  const C = chk, V = chkVerdict(), st = { ok: 'Dobré', warn: 'Pozor', bad: 'Špatně', wait: '…' };
+  const marks = marksSVG(C.darts.flatMap(e => [e.d && e.d.x != null ? { ...e.d, src: 'cam' } : null, e.fix ? { ...e.fix, src: 'manual' } : null]).filter(Boolean));
+  const row = (e, i) => `<div class="chkd ${e.ok === true ? 'ok' : e.ok === false ? 'bad' : ''}"><span class="n">${i + 1}.</span><b>${e.d ? esc(dartLabel(e.d)) : 'nepoznala'}</b>${e.fix ? `<small>ve skutečnosti ${esc(dartLabel(e.fix))}</small>` : ''}
+    ${e.ok == null ? `<span class="grow"></span><button class="chip ok" data-act="chkok" data-i="${i}">${I.check} Správně</button><button class="chip" data-act="chkbad" data-i="${i}">Špatně</button>` : `<span class="grow"></span><span class="tag">${e.ok ? 'správně' : 'opraveno'}</span>`}</div>`;
+  let h = `<div class="page"><header class="topbar"><button class="ic" data-act="chkback">${I.back}</button><h2>Kontrola kamery</h2></header>
+    <div class="chkst ${C.cal.k}"><b>1. Kalibrace · ${st[C.cal.k]}</b><span>${esc(C.cal.t)}</span>${C.cal.k === 'bad' || C.cal.k === 'warn' ? `<button class="btn small" data-act="go" data-to="calib">Kalibrovat</button>` : ''}</div>
+    <div class="chkst ${V ? V.k : ''}"><b>2. Hoď 3 šipky kamkoli</b><span>${C.fixing != null ? 'Klepni do terče, kam šipka opravdu dopadla.' : C.darts.length < 3 ? `Kamera zatím poznala ${C.darts.filter(e => e.d).length} z 3. U každé potvrď, jestli sedí.` : V ? esc(V.t) : 'Potvrď u každé šipky, jestli sedí.'}</span>${V && V.shift ? `<span>${esc(V.shift)}</span>` : ''}</div>
+    <div class="boardwrap chkb ${C.fixing != null ? 'fixing' : ''}">${boardSVG(marks, 'id="chkboard"')}</div>
+    <div class="chklist">${C.darts.map(row).join('')}</div>
+    ${C.darts.length < 3 && C.fixing == null ? `<button class="btn small" data-act="chkmiss">Šipka je v terči, ale kamera ji nepoznala</button>` : ''}
+    ${C.fixing != null ? `<button class="btn small" data-act="chkcancel">Zrušit opravu</button>` : ''}
+    ${settings.source === 'sim' ? `<div class="row"><button class="btn small" data-act="simthrow">${I.target}<span>Hod (simulace)</span></button><button class="btn small" data-act="simclear">${I.pull}<span>Vytáhnout</span></button></div>` : ''}
+    <div class="chkst ${C.takeout ? 'ok' : ''}"><b>3. Vytáhni šipky</b><span>${C.takeout ? 'Kamera poznala vytažení – další hráč se přepne sám.' : C.darts.length ? 'Kamera hlídá, jestli pozná vytažené šipky.' : 'Až budou šipky potvrzené.'}</span></div>
+    <div class="row">${C.darts.length ? `<button class="btn" data-act="chkreset">Znovu</button>` : ''}<button class="btn ${V && V.k !== 'bad' ? 'primary' : ''}" data-act="chkdone">${C.then ? (V ? 'Začít zápas' : 'Přeskočit a hrát') : 'Hotovo'}</button></div>
+    <p class="help small">Opravené šipky se uloží do Ladění kamery (pokud je zapnuté). Kontrola se před zápasem nabídne nejvýš jednou za 3 hodiny – vypnout jde v Nastavení.</p></div>`;
+  app.innerHTML = h;
+  const svg = document.getElementById('chkboard');
+  if (svg) svg.addEventListener('click', ev => {
+    const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+    const q = pt.matrixTransform(svg.getScreenCTM().inverse());
+    if (Math.hypot(q.x, q.y) <= 228) chkTap(q.x, q.y);
+  });
 }
 
 // ---------- sezóna: tabulka za měsíc / rok, vzájemná bilance, rekordy ----------
@@ -1881,6 +1971,7 @@ function renderSettings() {
     ${settings.caller !== 'en' ? `<div class="opt"><span>Čísla říkat</span><div class="seg"><button class="${settings.numLang !== 'cs' ? 'sel' : ''}" data-act="setv" data-k="numLang" data-v="en">Anglicky</button><button class="${settings.numLang === 'cs' ? 'sel' : ''}" data-act="setv" data-k="numLang" data-v="cs">Česky</button></div></div>` : ''}
     ${sw('comments', 'Hlášky komentátora během hry')}
     ${sw('review', 'Rozbor po hře hlasem (co nešlo, co zkusit)')}
+    ${sw('precheck', 'Kontrola kamery před zápasem (nejvýš jednou za 3 hodiny)')}
     ${settings.caller === 'en' || settings.numLang !== 'cs' ? (() => {
       const V = voices().filter(v => /^en/i.test(v.lang)), cur = pickVoice('en');
       if (!V.length) return '<p class="help small">V tomhle zařízení zatím není anglický hlas – na iPhonu ho stáhneš v Nastavení → Zpřístupnění → Předčítaný obsah → Hlasy → Angličtina.</p>';
@@ -2077,14 +2168,28 @@ const actions = {
     setGhost(gn, o.length >= 30 ? [o.reduce((a, q) => a + q[0], 0) / o.length, o.reduce((a, q) => a + q[1], 0) / o.length] : [0, 0]);
     setup.players.push(gn); LS.set('sipky.setup', setup); renderSetup();
   },
+  chkcheck: () => openCheck(null),
+  chkok: el => { const e = chk && chk.darts[+el.dataset.i]; if (e) { e.ok = true; renderCheck(); } },
+  chkbad: el => { if (chk) { chk.fixing = +el.dataset.i; renderCheck(); } },
+  chkmiss: () => { if (chk) { chk.fixing = 'new'; renderCheck(); } },
+  chkcancel: () => { if (chk) { chk.fixing = null; renderCheck(); } },
+  chkreset: () => { if (chk) { chk.darts = []; chk.fixing = null; chk.takeout = false; chk.cal = calStatus(); renderCheck(); } },
+  chkback: () => { chk = null; go('home'); },
+  chkdone: () => {
+    const V = chk && chkVerdict(), then = chk && chk.then;
+    if (V || (chk && chk.cal.k === 'ok' && !chk.darts.length && !then)) LS.set(CHK_KEY, { t: Date.now(), good: V ? V.good : null, cal: chk.cal.k });
+    else if (then) LS.set(CHK_KEY, { t: Date.now() - CHK_EVERY + 30 * 60e3, skipped: true }); // přeskočeno: zeptat se znovu za 30 min
+    chk = null;
+    if (then) then(); else go('home');
+  },
   seasonper: el => { seasonPer = el.dataset.v; renderSeason(); },
   pbot: el => { const n = botName(+el.dataset.l); if (setup.players.length >= 8) return toast('Nejvíc 8 hráčů'); if (setup.players.includes(n)) return; setup.players.push(n); LS.set('sipky.setup', setup); renderSetup(); },
-  warmup: () => {
+  warmup: () => withCheck(() => {
     unlockAudio();
     const names = setup.players.map(n => n.trim()).filter(n => n && !isBot(n));
     if (!names.length) return toast('Nejdřív nastav hráče v Nové hře');
     startGame('warmup', names, {});
-  },
+  }),
   replaygame: () => { rp = replayFrom(game); if (!rp) return toast('Záznam není k dispozici'); rpBack = 'game'; go('replay'); },
   replayrec: el => { const r = recordByDate(+el.dataset.date); rp = r && replayFrom(r); if (!rp) return toast('U téhle hry záznam šipek není (jen u posledních 60 her)'); rpBack = 'stats'; go('replay'); },
   rpback: () => go(rpBack),
@@ -2102,7 +2207,7 @@ const actions = {
   pdel: el => { setup.players.splice(+el.dataset.i, 1); LS.set('sipky.setup', setup); renderSetup(); },
   pup: el => { const i = +el.dataset.i; [setup.players[i - 1], setup.players[i]] = [setup.players[i], setup.players[i - 1]]; LS.set('sipky.setup', setup); renderSetup(); },
   pknown: el => { const n = el.dataset.name; if (setup.players.length >= 8) return toast('Nejvíc 8 hráčů'); if (setup.players.length === 1 && /^(Hráč|Host) \d+$/.test(setup.players[0])) setup.players = [n]; else setup.players.push(n); LS.set('sipky.setup', setup); renderSetup(); },
-  start: () => {
+  start: () => withCheck(() => {
     unlockAudio();
     const names = setup.players.map(n => n.trim()).filter(Boolean);
     if (!names.length) { toast('Zadej hráče'); return; }
@@ -2117,7 +2222,7 @@ const actions = {
     const humans = names.filter(n => !isBot(n));
     if (settings.walkon && humans.length && (names.length > 1 || humans.some(n => (profileByName(n) || {}).music))) { woPrime(); runWalkons(humans, run); }
     else run();
-  },
+  }),
   slot: el => { const i = +el.dataset.i; editSlot = editSlot === i ? null : i; renderGame(); },
   miss: () => input({ ...MISS }),
   next: () => { unlockAudio(); if (remoteBlocked()) return toast('Teď hází soupeř'); doNext(false); },

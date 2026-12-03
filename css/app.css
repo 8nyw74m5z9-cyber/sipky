@@ -490,3 +490,22 @@ img.plogo { border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--p
 .ttt td.o2, .tsym.o2 { color: #4cd07d; } .ttt td.o2 { background: rgba(76, 208, 125, .16); }
 .ttt td.o3, .tsym.o3 { color: #ffc400; } .ttt td.o3 { background: rgba(255, 196, 0, .16); }
 .tsym { font-weight: 800; }
+/* kontrola kamery */
+.chkst { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, .05); margin: 8px 0; border-left: 4px solid rgba(255, 255, 255, .15); }
+.chkst b { font-size: 15px; }
+.chkst span { color: var(--mut); font-size: 13px; }
+.chkst .btn { align-self: flex-start; margin-top: 4px; }
+.chkst.ok { border-left-color: var(--green); }
+.chkst.warn { border-left-color: var(--gold); }
+.chkst.bad { border-left-color: var(--red); }
+.chkb { max-width: 340px; margin: 6px auto; }
+.chkb.fixing { outline: 2px dashed var(--gold); outline-offset: 4px; border-radius: 50%; }
+.chklist { display: flex; flex-direction: column; gap: 6px; }
+.chkd { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 14px; background: rgba(255, 255, 255, .05); }
+.chkd .n { color: var(--faint); }
+.chkd b { font-family: var(--round); font-size: 18px; }
+.chkd small { color: var(--mut); }
+.chkd .grow { flex: 1; }
+.chkd.ok { background: rgba(76, 208, 125, .12); }
+.chkd.bad { background: rgba(255, 107, 107, .12); }
+.chkd .tag { font-size: 12px; color: var(--mut); }

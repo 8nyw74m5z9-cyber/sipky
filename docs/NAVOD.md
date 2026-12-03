@@ -157,3 +157,6 @@ Zavíráš čísla 61 až 100, na každé 6 šipek. Zavřeno 2 šipkami = 3 body
 
 ## Piškvorky na terči
 Mřížka 3×3 čísel, uprostřed bull. Zásahem čísla obsadíš pole (jedno za kolo). Kdo má první tři v řadě, vyhrál. Varianta „Tři zásahy“: double = 2, triple = 3.
+
+## Kontrola kamery před hrou
+Před zápasem (nejvýš jednou za 3 hodiny) nebo z úvodní obrazovky → Kontrola kamery. Zkontroluje, že se kamera nepohnula, pak hoď 3 šipky a u každé potvrď Správně nebo Špatně (špatnou oprav klepnutím do terče, kam opravdu dopadla). Nakonec šipky vytáhni. Když se kamera plete, nabídne kalibraci. Vypnout: Nastavení → Kontrola kamery před zápasem.
