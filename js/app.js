@@ -30,7 +30,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 25';
+const VERSION = '3. 12. – 26';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -587,6 +587,8 @@ function findTurnStart() {
   }
   return null;
 }
+// přepínač Ano/Ne: skutečný iOS přepínač (šedý = ne, zelený = ano); na iPhonu sám cvakne
+const tgl = (k, l) => `<label class="opt tglrow"><span>${l}</span><input type="checkbox" switch class="tgl" data-sw="${k}" ${settings[k] ? 'checked' : ''}></label>`;
 // celý snímek z kamery (do 1280 px) pro ladění automatické kalibrace
 const autoShot = src => { const w = src.videoWidth || src.width, h = src.videoHeight || src.height, k = Math.min(1, 1280 / Math.max(w, h)); const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c; };
 const dbgOn = () => settings.camDebug && settings.useCam && cam && cam.running && cal && !cal.sim;
@@ -1969,7 +1971,7 @@ function renderPacks() {
 }
 function renderSettings() {
   renderPacks(); // doplní se asynchronně po vykreslení
-  const sw = (k, l) => `<div class="opt"><span>${l}</span><div class="seg"><button class="${settings[k] ? 'sel' : ''}" data-act="setb" data-k="${k}" data-v="1">Ano</button><button class="${!settings[k] ? 'sel' : ''}" data-act="setb" data-k="${k}" data-v="0">Ne</button></div></div>`;
+  const sw = (k, l) => tgl(k, l);
   app.innerHTML = `<div class="page"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Nastavení</h2></header>
     ${sw('voice', 'Hlásit skóre hlasem')}${sw('sound', 'Pípnutí při zásahu')}${sw('useCam', 'Počítat kamerou')}${sw('bounce', 'Poznat odraženou šipku (za 0)')}${sw('clips', 'Ukládat videa nejlepších momentů')}${sw('neural', 'Volač nahraným hlasem (kvalitní britský, X01)')}<div id="packs" class="packs"></div>${VoiceControl.supported ? sw('voiceCtl', 'Hlasové ovládání (další, zpět, mimo, treble dvacet…)') : ''}${sw('walkon', 'Nástupy hráčů (hudba a hlasatel)')}
     <h3>Volač a komentátor (X01)</h3>
@@ -1991,7 +1993,7 @@ function renderSettings() {
       const lb = +LS.get('sipky.lastBackup', 0), days = lb ? Math.floor((Date.now() - lb) / 864e5) : null;
       return `<p class="help small">Všechno (hry, profily, cíle, nastavení, kalibrace, hudba, zvuky) je jen v tomto telefonu. Záloha je jeden soubor – ulož ho do Souborů / iCloudu. ${lb ? `Poslední záloha: ${days === 0 ? 'dnes' : `před ${days} dny`}.` : '<b>Zatím žádná záloha.</b>'} ${persisted ? 'iOS má data trvale uložená.' : ''}</p>
       <div class="row"><button class="btn" data-act="backup">${I.share}<span>Zálohovat</span></button><label class="btn imp">Obnovit ze zálohy<input type="file" id="bkfile" accept=".json,application/json" hidden></label></div>
-      <div class="opt"><span>Do zálohy i videa momentů</span><div class="seg"><button class="${settings.bkClips ? 'sel' : ''}" data-act="setb" data-k="bkClips" data-v="1">Ano</button><button class="${!settings.bkClips ? 'sel' : ''}" data-act="setb" data-k="bkClips" data-v="0">Ne</button></div></div>`;
+      ${tgl('bkClips', 'Do zálohy i videa momentů')}`;
     })()}
     <h3>Vlastní zvuky</h3><p class="help small">Místo hlasu se při události přehraje tvůj zvuk (mp3, pár vteřin) – třeba vlastní nahrané „Sto osmdesát!“. Po něm volač dořekne zbytek.</p>
     <div class="snds">${SOUND_EVENTS.map(([k, n]) => `<div class="snd"><span>${n}</span>${settings.sounds && settings.sounds[k] ? `<small>${esc(settings.sounds[k])}</small><button class="ic" data-act="sndtest" data-k="${k}">${I.play}</button><button class="ic" data-act="snddel" data-k="${k}">${I.trash}</button>` : '<small>hlas</small>'}<label class="btn small">${settings.sounds && settings.sounds[k] ? 'Změnit' : 'Nahrát'}<input type="file" id="sndf-${k}" accept="audio/*,.mp3,.m4a,.wav" hidden></label></div>`).join('')}</div>
@@ -2317,18 +2319,38 @@ const actions = {
   leavecam: () => { if (link) link.close(); link = null; role = 'main'; linkStatus = ''; go('home'); },
 };
 
+// iPhone neumí vibrace z webu, ale cvakne, když prst klepne na skutečný přepínač <input switch>.
+// Do každého tlačítka se proto vloží neviditelný přepínač přes celou plochu: klepnutí jde na něj (cvak),
+// událost probublá do tlačítka a akce proběhne normálně.
+const IOS_HAP = !navigator.vibrate && /iP(hone|ad|od)|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document;
+function addHapLayers(root) {
+  if (!IOS_HAP || !settings.haptic) return;
+  for (const b of root.querySelectorAll('button:not([data-hap]), .chip:not([data-hap])')) {
+    b.dataset.hap = '1';
+    if (b.closest('svg')) continue;
+    const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); i.className = 'haplayer'; i.tabIndex = -1; i.setAttribute('aria-hidden', 'true');
+    if (getComputedStyle(b).position === 'static') b.style.position = 'relative';
+    b.appendChild(i);
+  }
+}
+if (IOS_HAP) new MutationObserver(() => addHapLayers(document.body)).observe(document.body, { childList: true, subtree: true });
 // cvaknutí na každé tlačítko, čip, přepínač i klepnutí do terče (ještě před akcí, dokud trvá dotyk)
 document.addEventListener('click', e => {
   const t = e.target.closest('button, [data-act], a, label, select, input[type=checkbox], input[type=radio], svg');
-  if (t && !t.disabled && !document.head.contains(t)) haptic('tap'); // head = vlastní cvakací přepínač haptiky
+  if (t && !t.disabled && !document.head.contains(t) && !e.target.classList.contains('haplayer') && !e.target.closest('.tglrow')) haptic('tap'); // head = vlastní cvakací přepínač haptiky
 }, true);
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled) return;
   const f = actions[el.dataset.act];
-  if (f) { e.preventDefault(); f(el); }
+  if (f) { if (!e.target.classList.contains('haplayer')) e.preventDefault(); f(el); }
 });
 document.addEventListener('change', e => {
+  if (e.target.dataset && e.target.dataset.sw) {
+    const k = e.target.dataset.sw; settings[k] = e.target.checked; saveSettings(); setHaptic(settings.haptic);
+    setTimeout(() => { if (screen === 'settings') { const y = scrollY; renderSettings(); scrollTo(0, y); } }, 260);
+    return;
+  }
   const id = e.target.id;
   if (id === 'mfile' && e.target.files[0]) {
     const f = e.target.files[0];

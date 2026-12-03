@@ -509,3 +509,17 @@ img.plogo { border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--p
 .chkd.ok { background: rgba(76, 208, 125, .12); }
 .chkd.bad { background: rgba(255, 107, 107, .12); }
 .chkd .tag { font-size: 12px; color: var(--mut); }
+
+/* přepínač Ano/Ne: šedý = ne, zelený = ano (Safari má nativní switch, jinde vlastní kresba) */
+.tglrow { cursor: pointer; }
+input.tgl { accent-color: var(--green); width: 51px; height: 31px; margin: 0; flex: none; cursor: pointer; }
+@supports not selector(input::thumb) {
+  input.tgl { -webkit-appearance: none; appearance: none; position: relative; border-radius: 16px; background: rgba(120, 120, 128, .45); transition: background .2s; }
+  input.tgl::after { content: ''; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); transition: transform .2s; }
+  input.tgl:checked { background: var(--green); }
+  input.tgl:checked::after { transform: translateX(20px); }
+}
+input.tgl::track { background: rgba(120, 120, 128, .45); }
+input.tgl:checked::track { background: var(--green); }
+/* neviditelný přepínač přes tlačítko kvůli cvaknutí na iPhonu */
+.haplayer { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: .001; z-index: 5; cursor: pointer; border: 0; }
