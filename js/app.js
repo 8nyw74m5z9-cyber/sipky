@@ -6,6 +6,8 @@ import { GAMES, newGame, addDart, nextTurn, gameName, turnTotal, hint, renderSco
 import { saveGame, knownPlayers, playerStats, removeRecord, loadHistory, deletePlayer, renamePlayer, playerRecords, monthlyStats, headToHead, summarize, exportPlayer, importData, historyKeys, recordsMissing, forgetRecords, recordKey } from './stats.js';
 import { Friends, loadFriends } from './friends.js';
 import { Coach, METRICS } from './coach.js';
+import { introFor } from './walkon.js';
+import { mediaPut, mediaGet, mediaDel } from './media.js';
 import { loadPose, detectPose, drawPose } from './pose.js';
 import { resultCard, statsCard, shareCanvas, shareJSON } from './share.js';
 import { loadProfiles, addProfile, updateProfile, deleteProfile, profileByName, GOAL_TYPES, COLORS, goalState, goalText, fmtValue, checkGoals } from './profiles.js';
@@ -13,7 +15,7 @@ import { Link } from './net.js';
 import { SimWorld, SimCamera } from './sim.js';
 import { applyLens } from './lens.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 9';
+const VERSION = '3. 12. – 10';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -53,7 +55,7 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } },
 };
-const settings = Object.assign({ voice: true, sound: true, useCam: true, source: 'camera', deviceId: null }, LS.get('sipky.settings', {}));
+const settings = Object.assign({ voice: true, sound: true, useCam: true, source: 'camera', deviceId: null, walkon: true, voiceURI: null, rate: 1.05, pitch: 1 }, LS.get('sipky.settings', {}));
 const saveSettings = () => LS.set('sipky.settings', settings);
 let cal = LS.get('sipky.cal', null);
 let setup = LS.get('sipky.setup', { type: 'x01', opts: {}, players: ['Hráč 1'] });
@@ -89,14 +91,33 @@ function beep(freq = 880, dur = 0.08) {
   o.connect(g); g.connect(actx.destination);
   o.start(); g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur); o.stop(actx.currentTime + dur + 0.02);
 }
-let czVoice = null;
+// hlas: vybraný v nastavení (jinak první český), rychlost a výška
+const voices = () => window.speechSynthesis ? speechSynthesis.getVoices() : [];
+function pickVoice() {
+  const V = voices();
+  return V.find(v => v.voiceURI === settings.voiceURI) || V.find(v => v.lang && v.lang.toLowerCase().startsWith('cs')) || null;
+}
+function utter(t) {
+  const u = new SpeechSynthesisUtterance(t), v = pickVoice();
+  u.lang = v ? v.lang : 'cs-CZ'; if (v) u.voice = v;
+  u.rate = settings.rate || 1.05; u.pitch = settings.pitch || 1;
+  return u;
+}
 function say(t) {
   if (!settings.voice || !t || !window.speechSynthesis) return;
-  if (!czVoice) czVoice = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('cs')) || null;
-  const u = new SpeechSynthesisUtterance(t);
-  u.lang = 'cs-CZ'; u.rate = 1.05; if (czVoice) u.voice = czVoice;
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
+  speechSynthesis.cancel(); speechSynthesis.speak(utter(t));
 }
+// promluví a počká, až domluví
+function sayWait(t) {
+  return new Promise(res => {
+    if (!settings.voice || !window.speechSynthesis) return setTimeout(res, 2500);
+    let done = false; const fin = () => { if (!done) { done = true; res(); } };
+    const u = utter(t); u.onend = fin; u.onerror = fin;
+    setTimeout(fin, 2000 + t.length * 95 / (settings.rate || 1));
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  });
+}
+if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => { if (typeof screen !== 'undefined' && screen === 'settings') renderSettings(); };
 
 // ---------- obrazovka nezhasne ----------
 let wakeLock = null;
@@ -756,7 +777,7 @@ function goalsAfterSave(g) {
   done.forEach((d, i) => setTimeout(() => {
     toast(`${d.name}: cíl splněn – ${goalText(d.goal)}`, 5000);
     beep(1320, 0.15);
-    if (settings.voice) say(`${d.name} splnil cíl. ${goalText(d.goal).replace('≥', 'aspoň').replace('≤', 'nejvýš')}`);
+    if (settings.voice) say(`${d.name} má splněný cíl. ${goalText(d.goal).replace('≥', 'aspoň').replace('≤', 'nejvýš')}`);
   }, 1800 + i * 5200));
 }
 
@@ -794,6 +815,15 @@ function renderProfileEdit() {
   let h = `<div class="page profiles"><header class="topbar"><button class="ic" data-act="profback">${I.back}</button><h2>${esc(p.name)}</h2></header>
     <h3>Jméno</h3><div class="newprof"><input id="profname" class="pname" value="${esc(p.name)}" maxlength="24" autocomplete="off"><button class="btn" data-act="profrename">Uložit</button></div>
     <h3>Barva</h3><div class="chips">${COLORS.map(c => `<button class="chip cpick ${c === p.color ? 'sel' : ''}" data-act="profcolor" data-c="${c}"><i class="pdot big" style="background:${c}"></i></button>`).join('')}</div>
+    <h3>Přezdívka</h3><div class="newprof"><input id="profnick" class="pname" value="${esc(p.nick || '')}" maxlength="24" autocomplete="off" placeholder="např. Kladivo"><button class="btn" data-act="profnick">Uložit</button></div>
+    <h3>Nástupní hudba</h3>`;
+  if (p.music) h += `<div class="panel music"><div class="mname">${I.sound}<b>${esc(p.music.name)}</b></div>
+      <div class="opt"><span>Začít od (s)</span><input id="mstart" class="numin" type="number" inputmode="numeric" min="0" step="1" value="${p.music.start || 0}"></div>
+      <div class="opt"><span>Délka</span><div class="seg">${[15, 30, 45, 60].map(v => `<button class="${(p.music.len || 30) === v ? 'sel' : ''}" data-act="profmlen" data-v="${v}">${v} s</button>`).join('')}</div></div>
+      <div class="row"><button class="btn" data-act="proftry">${I.play}<span>Vyzkoušet nástup</span></button><button class="btn" data-act="profmdel">${I.trash}<span>Odebrat</span></button></div></div>`;
+  else h += `<p class="help">Nahraj mp3 – při nástupu do hry se přehraje a hlasatel tě představí (přezdívka, forma, série, bilance se soupeřem…). Nástup jde přeskočit.</p>`;
+  h += `<label class="btn imp">${p.music ? 'Vyměnit hudbu' : 'Nahrát hudbu (mp3)'}<input type="file" id="mfile" accept="audio/*,.mp3,.m4a,.wav" hidden></label>
+    ${p.music ? '' : `<button class="btn small" data-act="proftry">${I.play}<span>Vyzkoušet nástup bez hudby</span></button>`}
     <h3>Cíle</h3>`;
   if (!p.goals.length) h += `<p class="help">Zatím žádný cíl.</p>`;
   p.goals.forEach((g, i) => { h += `<div class="goalrow">${goalHTML(g, st, p.name)}<button class="ic" data-act="profgdel" data-i="${i}">${I.trash}</button></div>`; });
@@ -1015,6 +1045,71 @@ function renderFriends() {
   app.innerHTML = h;
 }
 
+// ---------- nástupy hráčů: hudba + hlasatel ----------
+let wo = null, woAudio = null, woGain = null;
+function silentUrl() {
+  const b = new ArrayBuffer(46), d = new DataView(b), w = (o, s) => [...s].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); d.setUint32(4, 38, true); w(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+  d.setUint32(24, 8000, true); d.setUint32(28, 16000, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); w(36, 'data'); d.setUint32(40, 2, true);
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+}
+// volá se přímo z ťuknutí: iPhone pak dovolí pustit hudbu i později
+function woPrime() {
+  unlockAudio();
+  if (!woAudio) {
+    woAudio = new Audio(); woAudio.playsInline = true; woAudio.setAttribute('playsinline', ''); woAudio.preload = 'auto';
+    try { if (actx) { woGain = actx.createGain(); actx.createMediaElementSource(woAudio).connect(woGain); woGain.connect(actx.destination); } } catch { woGain = null; }
+  }
+  woAudio.src = silentUrl(); woAudio.play().catch(() => { });
+}
+function woVol(v, sec = 0.4) {
+  if (woGain && actx) { const g = woGain.gain; g.cancelScheduledValues(actx.currentTime); g.setValueAtTime(g.value, actx.currentTime); g.linearRampToValueAtTime(v, actx.currentTime + sec); }
+  else if (woAudio) woAudio.volume = v;
+}
+function woStopMusic() { if (woAudio) { woAudio.pause(); if (woAudio.src.startsWith('blob:')) URL.revokeObjectURL(woAudio.src); } }
+function runWalkons(names, done) {
+  wo = { names, i: -1, done };
+  woNext();
+}
+async function woNext() {
+  if (!wo) return;
+  woStopMusic(); clearTimeout(wo.timer);
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  wo.i++;
+  if (wo.i >= wo.names.length) { const d = wo.done; wo = null; document.getElementById('wo')?.remove(); d(); return; }
+  const tok = wo.tok = {}, name = wo.names[wo.i], prof = profileByName(name);
+  const intro = introFor(name, prof, loadHistory(), wo.names.filter(n => n !== name));
+  let el = document.getElementById('wo');
+  if (!el) { el = document.createElement('div'); el.id = 'wo'; el.className = 'wo'; document.body.appendChild(el); }
+  el.style.setProperty('--pc', (prof && prof.color) || '#ffd25e');
+  el.innerHTML = `<div class="woin"><small class="wonum">Nástup ${wo.i + 1} / ${wo.names.length}</small>
+    ${intro.nick ? `<div class="wonick">„${esc(intro.nick)}“</div>` : ''}<div class="woname">${esc(name)}</div>
+    <div class="wofacts">${intro.lines.map(([l, v]) => `<div class="wof"><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>
+    <div class="womusic" id="womusic"></div></div>
+    <div class="wobtns"><button class="btn" data-act="woskip">Přeskočit</button>${wo.names.length - wo.i > 1 ? '<button class="btn" data-act="woall">Přeskočit vše</button>' : ''}</div>`;
+  let playing = false, len = 0;
+  if (prof && prof.music) {
+    const blob = await mediaGet('walkon:' + prof.id);
+    if (!wo || wo.tok !== tok) return;
+    if (blob) {
+      len = Math.min(60, prof.music.len || 30);
+      woAudio.src = URL.createObjectURL(blob);
+      await new Promise(r => { woAudio.onloadedmetadata = r; setTimeout(r, 1500); });
+      try { woAudio.currentTime = prof.music.start || 0; } catch { }
+      woVol(0.3, 0.01);
+      playing = await woAudio.play().then(() => true, () => false);
+      if (!playing) document.getElementById('womusic').innerHTML = `<button class="btn primary" data-act="woplay">${I.play}<span>Pustit hudbu</span></button>`;
+      else document.getElementById('womusic').innerHTML = `<span class="wonote">${I.sound} ${esc(prof.music.name)}</span>`;
+      if (!wo || wo.tok !== tok) return;
+      wo.timer = setTimeout(() => { if (wo && wo.tok === tok) { woVol(0, 1.5); setTimeout(() => { if (wo && wo.tok === tok) woNext(); }, 1600); } }, len * 1000 - 1500);
+    }
+  }
+  await sayWait(intro.text);
+  if (!wo || wo.tok !== tok) return;
+  if (playing) woVol(1, 0.8);
+  else if (!len) wo.timer = setTimeout(() => { if (wo && wo.tok === tok) woNext(); }, 1200);
+}
+
 // ---------- trénink s koučem (selfie kamera sleduje techniku hodu) ----------
 const coachSt = { hand: LS.get('sipky.coachHand', 'R'), facing: LS.get('sipky.coachCam', 'user'), running: false, name: null, last: null, tip: null, coach: null, stream: null, raf: 0, msg: '' };
 let coachVid = null;
@@ -1146,15 +1241,32 @@ function renderLink() {
 function renderSettings() {
   const sw = (k, l) => `<div class="opt"><span>${l}</span><div class="seg"><button class="${settings[k] ? 'sel' : ''}" data-act="setb" data-k="${k}" data-v="1">Ano</button><button class="${!settings[k] ? 'sel' : ''}" data-act="setb" data-k="${k}" data-v="0">Ne</button></div></div>`;
   app.innerHTML = `<div class="page"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Nastavení</h2></header>
-    ${sw('voice', 'Hlásit skóre hlasem')}${sw('sound', 'Pípnutí při zásahu')}${sw('useCam', 'Počítat kamerou')}
+    ${sw('voice', 'Hlásit skóre hlasem')}${sw('sound', 'Pípnutí při zásahu')}${sw('useCam', 'Počítat kamerou')}${sw('walkon', 'Nástupy hráčů (hudba a hlasatel)')}
+    <h3>Hlas</h3>${(() => {
+      const V = voices(), cs = V.filter(v => /^cs/i.test(v.lang)), cur = pickVoice();
+      const opt = v => `<option value="${esc(v.voiceURI)}" ${cur && cur.voiceURI === v.voiceURI ? 'selected' : ''}>${esc(v.name)}${/^cs/i.test(v.lang) ? '' : ' (' + esc(v.lang) + ')'}</option>`;
+      return `<div class="opt"><span>Hlas</span><select id="vsel" class="vsel">${cs.map(opt).join('')}${V.length > cs.length ? `<optgroup label="Jiné jazyky (česky špatně)">${V.filter(v => !/^cs/i.test(v.lang)).map(opt).join('')}</optgroup>` : ''}</select></div>
+      <div class="opt"><span>Rychlost ${(settings.rate || 1.05).toFixed(2)}</span><input id="vrate" type="range" min="0.6" max="1.5" step="0.05" value="${settings.rate || 1.05}"></div>
+      <div class="opt"><span>Výška ${(settings.pitch || 1).toFixed(2)}</span><input id="vpitch" type="range" min="0.5" max="1.6" step="0.05" value="${settings.pitch || 1}"></div>
+      <button class="btn small" data-act="vtest">${I.sound}<span>Vyzkoušet hlas</span></button>
+      ${cs.length <= 1 ? `<p class="help small">Na iPhonu je česky hlavně „Zuzana“. Lépe zní její <b>vylepšená / prémiová</b> verze: Nastavení → Zpřístupnění → Předčítaný obsah → Hlasy → Čeština → stáhnout Zuzana (vylepšený). Pak ji tu vyber. Hlubší hlas hlasatele: snížit výšku a rychlost.</p>` : ''}`;
+    })()}
     <p class="help">Aplikace ukládá vše jen v tomto telefonu. Hlas používá český hlas systému (iPhone: Nastavení → Zpřístupnění → Předčítání → Hlasy → Čeština).</p>
     <button class="btn danger" data-act="wipe">Smazat všechna data</button>
-    <p class="help">Verze 0.1 · ${loadHistory().length} uložených her</p></div>`;
+    <p class="help">Verze ${VERSION} · ${loadHistory().length} uložených her</p></div>`;
 }
 
 // ---------- akce ----------
 const actions = {
   go: el => go(el.dataset.to),
+  woskip: () => { woPrime(); woNext(); },
+  woall: () => { if (!wo) return; wo.i = wo.names.length - 1; woNext(); },
+  woplay: () => { unlockAudio(); woAudio.play().then(() => { woVol(1, 0.3); document.getElementById('womusic').innerHTML = ''; }).catch(() => toast('Hudbu nejde přehrát')); },
+  profnick: () => { const v = document.getElementById('profnick').value.trim().slice(0, 24); updateProfile(profEdit, p => { p.nick = v; }); toast(v ? 'Přezdívka uložena' : 'Přezdívka smazána'); renderProfileEdit(); },
+  profmlen: el => { updateProfile(profEdit, p => { if (p.music) p.music.len = +el.dataset.v; }); renderProfileEdit(); },
+  profmdel: () => { mediaDel('walkon:' + profEdit); updateProfile(profEdit, p => { delete p.music; }); renderProfileEdit(); },
+  proftry: () => { const p = loadProfiles().find(q => q.id === profEdit); if (!p) return; woPrime(); runWalkons([p.name], () => renderProfileEdit()); },
+  vtest: () => { unlockAudio(); const was = settings.voice; settings.voice = true; say('Sto osmdesát! Na terč nastupuje Kladivo!'); settings.voice = was; },
   coachstart: () => coachStart(),
   coachstop: () => { coachStop(); coachSt.msg = ''; renderCoach(); },
   coachhand: el => { coachSt.hand = el.dataset.v; LS.set('sipky.coachHand', coachSt.hand); if (coachSt.coach) coachSt.coach.hand = coachSt.hand; renderCoach(); },
@@ -1214,7 +1326,7 @@ const actions = {
   profgdel: el => { updateProfile(profEdit, p => p.goals.splice(+el.dataset.i, 1)); renderProfileEdit(); },
   profdel: () => {
     const p = loadProfiles().find(q => q.id === profEdit);
-    if (p && confirm(`Smazat profil ${p.name}? Odehrané hry ve statistikách zůstanou.`)) { deleteProfile(p.id); profEdit = null; renderProfiles(); }
+    if (p && confirm(`Smazat profil ${p.name}? Odehrané hry ve statistikách zůstanou.`)) { mediaDel('walkon:' + p.id); deleteProfile(p.id); profEdit = null; renderProfiles(); }
   },
   resume: () => { undo = []; go('game'); },
   settype: el => { setup.type = el.dataset.type; LS.set('sipky.setup', setup); renderSetup(); },
@@ -1233,7 +1345,9 @@ const actions = {
     const names = setup.players.map(n => n.trim()).filter(Boolean);
     if (!names.length) { toast('Zadej hráče'); return; }
     if (new Set(names).size !== names.length) { toast('Jména hráčů se nesmí opakovat'); return; }
-    startGame(setup.type, names, setup.optsByType?.[setup.type] || {});
+    const run = () => startGame(setup.type, names, setup.optsByType?.[setup.type] || {});
+    if (settings.walkon && (names.length > 1 || names.some(n => (profileByName(n) || {}).music))) { woPrime(); runWalkons(names, run); }
+    else run();
   },
   slot: el => { const i = +el.dataset.i; editSlot = editSlot === i ? null : i; renderGame(); },
   miss: () => input({ ...MISS }),
@@ -1317,6 +1431,19 @@ document.addEventListener('click', e => {
   if (f) { e.preventDefault(); f(el); }
 });
 document.addEventListener('change', e => {
+  const id = e.target.id;
+  if (id === 'mfile' && e.target.files[0]) {
+    const f = e.target.files[0];
+    if (f.size > 25e6) return toast('Soubor je moc velký (max 25 MB)');
+    mediaPut('walkon:' + profEdit, f).then(() => {
+      updateProfile(profEdit, p => { p.music = { name: f.name.replace(/\.[^.]+$/, '').slice(0, 40), start: 0, len: 30 }; });
+      toast('Hudba nahrána'); renderProfileEdit();
+    }).catch(() => toast('Hudbu se nepodařilo uložit'));
+    return;
+  }
+  if (id === 'mstart') { const v = Math.max(0, Math.round(+e.target.value || 0)); updateProfile(profEdit, p => { if (p.music) p.music.start = v; }); return; }
+  if (id === 'vsel') { settings.voiceURI = e.target.value || null; saveSettings(); return; }
+  if (id === 'vrate' || id === 'vpitch') { settings[id === 'vrate' ? 'rate' : 'pitch'] = +e.target.value; saveSettings(); renderSettings(); return; }
   if (e.target.id !== 'impfile' || !e.target.files[0]) return;
   e.target.files[0].text().then(t => {
     let r; try { r = importData(JSON.parse(t)); } catch { r = { err: 'Soubor nejde přečíst' }; }

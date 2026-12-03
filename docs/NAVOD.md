@@ -54,3 +54,11 @@ Statistiky → vybrat hráče a **Období** (týden, měsíc, rok, vše). Dole r
 - Po každém hodu uvidíš hodnocení (dobře / ujde / oprav). Když se chyba opakuje, kouč řekne nahlas, co změnit.
 - **Ukončit trénink** uloží souhrn (od 3 hodů); dole jsou minulé tréninky a jak se forma mění.
 - Telefon nemůže zároveň snímat terč – skóre zapisuj ručně, nebo terč snímá druhý telefon.
+
+## Přezdívka a nástupní hudba
+- Profily a cíle → profil → **Přezdívka** a **Nahrát hudbu (mp3)** (z aplikace Soubory). Nastav, od které vteřiny začít a jak dlouho hrát (15–60 s). **Vyzkoušet nástup** pustí ukázku.
+- Při startu hry každý nastoupí: obrazovka s přezdívkou a zajímavostmi, hraje hudba a hlasatel hráče představí. **Přeskočit** / **Přeskočit vše**. Vypnout: Nastavení → Nástupy hráčů.
+
+## Hlas
+- Nastavení → Hlas: výběr hlasu, rychlost, výška, Vyzkoušet hlas.
+- Lepší český hlas na iPhonu: Nastavení → Zpřístupnění → Předčítaný obsah → Hlasy → Čeština → stáhnout **Zuzana (vylepšený / prémiový)**, pak ho vybrat v Šipkách.
