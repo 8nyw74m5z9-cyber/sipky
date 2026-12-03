@@ -67,3 +67,13 @@ Jen pro autora (Robert), ne do App Store.
 ## Nápady bez verdiktu (Claude)
 - Killer, Cricket tactics, 121 checkout trénink, Catch 40.
 - Export statistik.
+- (3. 12.) Zápas na dálku s kamarádem – každý u svého terče, skóre přes přímé spojení (Kamarádi).
+- (3. 12.) Hra proti počítači s nastavitelnou silou (průměr 40–100).
+- (3. 12.) Turnaj / liga mezi kamarády – pavouk nebo tabulka, výsledky se sdílí samy.
+- (3. 12.) Denní výzvy a odznaky (100 šipek na D16, Bob's 27 nad 0, první 180 …).
+- (3. 12.) Osobní zavírací cesty – doporučí cestu podle tvé úspěšnosti na doubly (třeba radši D16 než D20).
+- (3. 12.) Záznam videa nejlepších momentů (180, vítězné zavření) – krátký klip ke sdílení.
+- (3. 12.) Kouč spojený s výsledkem šipky – „když netrefíš 20, uhýbá ti loket“.
+- (3. 12.) Hlasové ovládání („další“, „zpět“, „mimo“).
+- (3. 12.) Další hry: Golf, Baseball, Mickey Mouse, Gotcha.
+- (3. 12.) Kamera pozná šipku, která se odrazila / vypadla (zatím ruční oprava).
