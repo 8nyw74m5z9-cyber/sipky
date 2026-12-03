@@ -6,7 +6,7 @@ const pick = (a, r) => a[Math.floor(r() * a.length)];
 const ORD = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth'];
 
 // reqEn = „you require …“ anglicky i v češtině (vrací se zvlášť v req, řekne ho anglický hlas)
-export function x01Call(g, r, { lang = 'cs', comments = true, rnd = Math.random, reqEn = false } = {}) {
+export function x01Call(g, r, { lang = 'cs', comments = true, rnd = Math.random, reqEn = false, noReq = false } = {}) {
   const p = g.players[g.cur], en = lang === 'en';
   const t = g.turns[g.turns.length - 1];
   const legDarts = () => g.log.filter(e => e.p === g.cur && e.leg === g.leg).length;
@@ -57,6 +57,7 @@ export function x01Call(g, r, { lang = 'cs', comments = true, rnd = Math.random,
   }
   // zbývá – volač oznámí, když jde zavřít
   let req = '';
+  if (noReq) { const tl0 = tail.filter(Boolean); return { text: [head, ...tl0].join(' '), event, tail: tl0.join(' '), req: '' }; }
   if (p.score <= 170 && checkout(p.score, 3, g.opts.outMode) && reqEn && !en) req = `${p.name}, you require ${p.score}`;
   else if (p.score <= 170 && checkout(p.score, 3, g.opts.outMode)) {
     if (en) tail.push(`${p.name}, you require ${p.score}.`);

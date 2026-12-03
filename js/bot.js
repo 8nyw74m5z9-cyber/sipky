@@ -32,7 +32,7 @@ export function botAim(g) {
   const h = hint(g) || '';
   const route = /([TD]?\d+|Bull)(?:\s|$)/.exec(h.replace(/^[^:]*:\s*/, ''));
   switch (g.type) {
-    case 'x01': return p.opened === false ? [20, 2] : (p.score <= 170 && route ? lab(route[1]) : p.score > 60 || p.score < 2 ? [20, 3] : [p.score > 40 ? p.score - 32 : p.score % 2 ? 1 : p.score / 2, p.score > 40 ? 1 : p.score % 2 ? 1 : 2]);
+    case 'x01': if (g.bullup) return [25, 2]; return p.opened === false ? [20, 2] : (p.score <= 170 && route ? lab(route[1]) : p.score > 60 || p.score < 2 ? [20, 3] : [p.score > 40 ? p.score - 32 : p.score % 2 ? 1 : p.score / 2, p.score > 40 ? 1 : p.score % 2 ? 1 : 2]);
     case 'c121': case 'checkouts': return route ? lab(route[1]) : [20, 3];
     case 'cricket': case 'mickey': {
       const keys = g.type === 'cricket' ? [20, 19, 18, 17, 16, 15, 25] : [20, 19, 18, 17, 16, 15, 14, 13, 12, 'D', 'T', 'B'];

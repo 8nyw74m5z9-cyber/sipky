@@ -1,4 +1,6 @@
 import { GAMES, gameName } from './games.js';
+import { regionCenter } from './board.js';
+const T20C = regionCenter(20, 3);
 
 const KEY = 'sipky.history';
 export function loadHistory() { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } }
@@ -12,7 +14,7 @@ function saveHistory(h) {
 export function summarize(g) {
   const sums = {};
   g.players.forEach((p, i) => {
-    const log = g.log.filter(e => e.p === i);
+    const log = g.log.filter(e => e.p === i && !e.bull);
     const turns = g.turns.filter(t => t.p === i);
     const s = { darts: log.length, won: g.winner === i, targets: {} };
     for (const e of log) if (e.tgt) {
@@ -35,6 +37,8 @@ export function summarize(g) {
       const won = turns.filter(t => t.co > 0).map(t => log.filter(e => e.leg === t.leg).length);
       s.bestLeg = won.length ? Math.min(...won) : null;
       s.legsWon = won.length;
+      // šipky bodovací fáze (zbývá víc než 180) poblíž T20 -> odchylky pro rozbor „kam mířit“
+      s.t20 = log.filter(e => e.rem > 180 && e.x != null && Math.hypot(e.x - T20C[0], e.y - T20C[1]) <= 70).map(e => [Math.round(e.x - T20C[0]), Math.round(e.y - T20C[1])]);
     } else if (g.type === 'cricket') {
       s.marks = turns.reduce((a, t) => a + t.marks, 0); s.rounds = turns.length;
     } else if (g.type === 'atc' || g.type === 'doubles') {
@@ -239,3 +243,10 @@ export function headToHead(name, since = 0) {
 }
 
 export const TYPE_NAMES = Object.fromEntries(Object.entries(GAMES).map(([k, v]) => [k, v.title]));
+
+// odchylky od T20 ze všech her hráče (nejnovější na konci)
+export function t20Offsets(name) {
+  const out = [];
+  for (const r of loadHistory()) { const s = r.sum && r.sum[name]; if (s && s.t20) out.push(...s.t20); }
+  return out;
+}

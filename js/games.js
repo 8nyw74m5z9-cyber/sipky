@@ -16,21 +16,41 @@ const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.f
 
 // ---------------- X01 ----------------
 const x01 = {
-  name: g => `${g.opts.start}`,
+  name: g => `${g.opts.start}${g.opts.sets > 1 ? ` · na ${g.opts.sets} sety` : ''}`,
   title: 'X01 (301 / 501 / 701)',
-  defaults: { start: 501, inMode: 'single', outMode: 'double', legs: 1 },
+  defaults: { start: 501, inMode: 'single', outMode: 'double', legs: 1, sets: 1, bull: 0 },
   options: [
     { key: 'start', label: 'Start', values: [[301, '301'], [501, '501'], [701, '701']] },
     { key: 'outMode', label: 'Zavření', values: [['double', 'Double out'], ['master', 'Master out'], ['single', 'Single out']] },
     { key: 'inMode', label: 'Začátek', values: [['single', 'Volný'], ['double', 'Double in']] },
     { key: 'legs', label: 'Na legy', values: [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']] },
+    { key: 'sets', label: 'Na sety', values: [[1, 'Bez setů'], [2, '2'], [3, '3'], [4, '4']] },
+    { key: 'bull', label: 'Kdo začíná', values: [[0, 'Podle pořadí'], [1, 'Bull o začátek']] },
   ],
-  init(g) { g.players.forEach(p => { p.legs = 0; this.resetLeg(g, p); }); },
+  init(g) {
+    g.players.forEach(p => { p.legs = 0; p.sets = 0; this.resetLeg(g, p); });
+    if (g.opts.bull && g.players.length > 1) g.bullup = { d: {} };
+  },
   resetLeg(g, p) { p.score = g.opts.start; p.opened = g.opts.inMode !== 'double'; p.turnStart = p.score; },
-  newLeg(g) { g.players.forEach(p => this.resetLeg(g, p)); },
-  startTurn(g) { const p = g.players[g.cur]; p.turnStart = p.score; },
+  newLeg(g) {
+    if (g.setOver) { g.setOver = false; g.players.forEach(p => { p.legs = 0; }); }
+    g.players.forEach(p => this.resetLeg(g, p));
+  },
+  startTurn(g) {
+    if (g.bullWinner != null) { g.cur = g.legStarter = g.bullWinner; g.bullWinner = null; g.round = 1; }
+    const p = g.players[g.cur]; p.turnStart = p.score;
+  },
+  // bull o začátek: každý hodí jednu šipku na bull, nejblíž středu začíná
+  bullDist: d => d.x != null ? Math.round(Math.hypot(d.x, d.y)) : d.seg === 25 ? (d.mult === 2 ? 3 : 11) : 999,
+  roundEnd(g) {
+    if (!g.bullup) return;
+    const D = g.bullup.d, best = Math.min(...Object.values(D)), win = Object.keys(D).filter(k => D[k] === best);
+    if (win.length > 1 || best >= 999) { g.bullup.d = {}; g.bullup.again = true; return; }
+    g.bullWinner = +win[0]; g.bullup = null; g.bullDone = g.players[+win[0]].name;
+  },
   dart(g, d, e) {
     const p = g.players[g.cur], out = g.opts.outMode;
+    if (g.bullup) { e.leg = 0; e.bull = true; const mm = this.bullDist(d); g.bullup.d[g.cur] = mm; g.bullup.again = false; return { endTurn: true, bull: mm }; }
     e.rem = p.score;
     if (p.opened) { const t = oneDartTarget(p.score, out); if (t) e.tgt = t; }
     let v = dartValue(d);
@@ -46,7 +66,12 @@ const x01 = {
     if (e.tgt) e.hit = rem === 0;
     if (rem === 0) {
       p.legs++;
-      if (p.legs >= g.opts.legs) { g.over = true; g.winner = g.cur; }
+      if (p.legs >= g.opts.legs && g.opts.sets > 1) {
+        p.sets++; g.setNo = g.players.reduce((a, q) => a + q.sets, 0);
+        if (p.sets >= g.opts.sets) { g.over = true; g.winner = g.cur; }
+        else { g.legOver = true; g.setOver = true; g.msg = `${p.name} vyhrává ${g.setNo}. set`; }
+      }
+      else if (p.legs >= g.opts.legs) { g.over = true; g.winner = g.cur; }
       else { g.legOver = true; g.msg = `${p.name} vyhrává leg ${g.leg}`; }
       return { legWon: true };
     }
@@ -54,11 +79,13 @@ const x01 = {
   },
   turnEnd(g, r) {
     const p = g.players[g.cur];
+    if (r.bull != null || (g.bullup && !g.turn.length)) { if (g.bullup && g.bullup.d[g.cur] == null) g.bullup.d[g.cur] = 999; return; }
     const total = r.bust ? 0 : p.turnStart - p.score;
     g.turns.push({ p: g.cur, leg: g.leg, total, darts: (r.legWon || r.bust) ? g.turn.length : 3, bust: !!r.bust, co: r.legWon ? p.turnStart : 0 });
   },
   announce(g, r) {
     const p = g.players[g.cur];
+    if (r.bull != null) return r.bull >= 999 ? 'Mimo' : `${r.bull} milimetrů`;
     if (r.legWon) return g.over ? `Hra! Vítěz ${p.name}` : `Leg, ${p.name}`;
     if (r.bust) return 'Přes';
     const t = g.turns[g.turns.length - 1];
@@ -68,6 +95,7 @@ const x01 = {
   },
   hint(g) {
     const p = g.players[g.cur];
+    if (g.bullup) return `${g.bullup.again ? 'Nerozhodně – znovu. ' : ''}Bull o začátek: jedna šipka na bull, nejblíž středu začíná`;
     if (!p.opened || p.score > 170) return '';
     const left = g.turnDone ? 3 : 3 - g.turn.length;
     const c = checkout(p.score, left, g.opts.outMode, p.name);
@@ -75,6 +103,8 @@ const x01 = {
   },
   render(g) {
     let h = '<table class="sc x01"><thead><tr><th>Hráč</th>';
+    if (g.bullup) return h + '<th>Bull o začátek</th></tr></thead><tbody>' + g.players.map((p, i) => `<tr class="${i === g.cur ? 'cur' : ''}"><td class="nm">${esc(p.name)}</td><td class="big">${g.bullup.d[i] == null ? '–' : g.bullup.d[i] >= 999 ? 'mimo' : g.bullup.d[i] + ' mm'}</td></tr>`).join('') + '</tbody></table>';
+    if (g.opts.sets > 1) h += '<th>Sety</th>';
     if (g.opts.legs > 1) h += '<th>Legy</th>';
     h += '<th>Zbývá</th><th>Průměr</th><th>Posl.</th><th>Šipek</th></tr></thead><tbody>';
     g.players.forEach((p, i) => {
@@ -84,6 +114,7 @@ const x01 = {
       const last = legTurns.length ? legTurns[legTurns.length - 1] : null;
       const legDarts = g.log.filter(e => e.p === i && e.leg === g.leg).length;
       h += `<tr class="${i === g.cur ? 'cur' : ''}"><td class="nm">${esc(p.name)}${!p.opened ? ' <small>(DI)</small>' : ''}</td>`;
+      if (g.opts.sets > 1) h += `<td>${p.sets}</td>`;
       if (g.opts.legs > 1) h += `<td>${p.legs}</td>`;
       h += `<td class="big">${p.score}</td><td>${avg3(pts, dts)}</td><td>${last ? (last.bust ? 'přes' : last.total) : '–'}</td><td>${legDarts}</td></tr>`;
     });

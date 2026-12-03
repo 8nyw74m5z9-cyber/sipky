@@ -415,3 +415,14 @@ img.plogo { border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--p
 .clip { margin-bottom: 14px; padding: 10px; border-radius: 18px; background: rgba(255,255,255,.06); }
 .clip video { width: 100%; border-radius: 12px; background: #000; display: block; }
 .clip .ci { margin: 8px 2px; } .clip .ci small { display: block; opacity: .7; }
+
+.aim { display: grid; grid-template-columns: 150px 1fr; gap: 12px; align-items: start; }
+.aimb svg { width: 150px; height: auto; border-radius: 14px; }
+.aimt p { margin: 0 0 8px; }
+@media (max-width: 420px) { .aim { grid-template-columns: 1fr; } .aimb svg { width: 100%; } }
+
+.plan { display: grid; gap: 8px; }
+.pday { display: grid; grid-template-columns: 82px 1fr auto; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
+.pday .pd { font-weight: 600; font-size: 14px; display: flex; gap: 4px; align-items: center; } .pday .pd svg { width: 16px; height: 16px; color: #7dffa8; }
+.pday .pt small { display: block; opacity: .7; font-size: 12px; }
+.pday.today { border-color: rgba(255,210,94,.6); } .pday.done { opacity: .6; }

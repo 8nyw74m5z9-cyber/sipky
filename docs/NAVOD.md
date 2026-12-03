@@ -97,3 +97,18 @@ Hlavní telefon (počítá skóre): Druhý telefon → Vytvořit kód. Telefon s
 
 ## Vypadlá a odražená šipka
 Vypadne-li šipka do 3 s po zásahu, kamera ji přepíše na 0. Odrazí-li se (kamera vidí jen let, v terči nic), zapíše Mimo. Když se splete, Zpět. Vypínač: Nastavení → Poznat odraženou šipku.
+
+## Nahraný volač
+Nastavení → Volač nahraným hlasem: skóre, „you require …“ a „Game shot“ říká kvalitní britský hlas z nahrávek (jméno a komentář dál systémový hlas). Funguje pro X01, když jsou čísla anglicky nebo je volač anglický. Nové nahrávky: `python tools/gen_voice.py en-GB-ThomasNeural` (po smazání složky voice/en).
+
+## Kam mířit
+Statistiky hráče → Kam mířit (od 40 šipek na T20 v X01): průměr na T20, kam ti šipky padají a jestli by ses s tvým rozptylem měl víc vyplatit jiný cíl.
+
+## Tréninkový plán
+Domů → Tréninkový plán: na každý den jedna hra podle tvých slabin, tlačítko Začít ji rovnou spustí. Odehraná hra den odškrtne.
+
+## Sety a bull o začátek
+X01 → Na sety (2–4; legy = legy na set) a Kdo začíná → Bull o začátek: každý hodí jednu šipku na bull, nejblíž začíná.
+
+## Zpomalený hod
+Trénink s koučem → po hodu „Přehrát poslední hod zpomaleně“: 4× zpomaleně s kostrou, červený kroužek ukáže, kde je chyba.
