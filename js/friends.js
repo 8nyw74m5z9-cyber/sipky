@@ -21,6 +21,12 @@ function upsert(id, patch) {
 }
 const cleanName = n => String(n || '').trim().slice(0, 24) || 'Kamarád';
 const HEX64 = /^[0-9a-f]{64}$/;
+// profily od kamaráda: jen jméno, barva a sady šipek, vše zkontrolované
+const cleanProfs = l => Array.isArray(l) ? l.slice(0, 8).map(p => p && typeof p === 'object' && String(p.name || '').trim() ? {
+  name: cleanName(p.name), color: /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : '#e8e8e8',
+  darts: Array.isArray(p.darts) ? p.darts.slice(0, 6).filter(d => d && d.id != null && d.name).map(d => ({ id: String(d.id).slice(0, 24), name: String(d.name).slice(0, 24) })) : [],
+  dart: p.dart != null ? String(p.dart).slice(0, 24) : null,
+} : null).filter(Boolean) : null;
 // důkaz znalosti společného tajemství (HMAC-SHA256); tajemství samo po síti nikdy nejde
 async function proof(sec, msg) {
   const k = await crypto.subtle.importKey('raw', new Uint8Array(sec.match(/../g).map(h => parseInt(h, 16))), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -91,7 +97,7 @@ export class Friends {
         if (h !== m.h) { this.err = 'Neověřené spojení odmítnuto'; try { c.close(); } catch { } this.onChange(); return; }
         if (c.authed) return;
         c.authed = true;
-        c.send({ t: 'hello', name: this.myName(), keys: this.getKeys() });
+        c.send({ t: 'hello', name: this.myName(), keys: this.getKeys(), profs: this.myProfs ? this.myProfs() : [] });
         if (this.onAuthed) this.onAuthed(id);
         this.onChange();
       });
@@ -99,7 +105,8 @@ export class Friends {
     }
     if (!c.authed) return;
     if (m.t === 'hello') {
-      upsert(id, { name: cleanName(m.name) });
+      const profs = cleanProfs(m.profs);
+      upsert(id, profs ? { name: cleanName(m.name), profs } : { name: cleanName(m.name) });
       const recs = this.getRecords(new Set(Array.isArray(m.keys) ? m.keys : []));
       c.send({ t: 'recs', records: recs });
       this.onChange();
@@ -108,7 +115,8 @@ export class Friends {
       upsert(id, { last: Date.now() });
       if (m.records.length) this.onRecords(m.records, f ? f.name : 'Kamarád');
       this.onChange();
-    } else if (m.t === 'del' && Array.isArray(m.keys)) this.onDelete(m.keys.map(String));
+    } else if (m.t === 'profs') { const profs = cleanProfs(m.profs); if (profs) { upsert(id, { profs }); this.onChange(); } }
+    else if (m.t === 'del' && Array.isArray(m.keys)) this.onDelete(m.keys.map(String));
     else if (typeof m.t === 'string' && m.t[0] === 'm' && this.onMessage) this.onMessage(id, m);
   }
   sendTo(id, msg) { const c = this.conns.get(id); if (c && c.authed) { try { c.send(msg); return true; } catch { } } return false; }

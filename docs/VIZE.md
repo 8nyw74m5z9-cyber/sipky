@@ -73,7 +73,7 @@ Jen pro autora (Robert), ne do App Store.
 - Statistiky: 3šipkový průměr, první 9, 100+/140+/180, nejvyšší checkout, úspěšnost checkoutu,
   úspěšnost na jednotlivé double, MPR v kriketu, heatmapa zásahů, vývoj průměru, historie her.
 - Hlasové hlášení skóre česky, zvuk při zásahu, simulovaná kamera pro testování.
-
+| Profily z připojených telefonů (3. 12.) | Přání: přidat do hry, kterou zakládám, profil kamaráda nebo ségry z jejich telefonu („přidávat z připojených telefonů profily“). Hotovo ve verzi 28: spárované telefony si při spojení (a po každé změně profilů) pošlou své profily – jméno, barvu, sady šipek. V Nové hře je řádek „Ze spárovaných telefonů“, klepnutím přidáš hráče; výsledek se mu pošle s ostatními hrami. V Kamarádech je u každého vidět jeho profily. Neověřeno na dvou skutečných telefonech. |
 ## Nápady bez verdiktu (Claude)
 - Killer, Cricket tactics, 121 checkout trénink, Catch 40.
 - Export statistik.

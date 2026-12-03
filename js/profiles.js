@@ -4,8 +4,21 @@ export const COLORS = ['#ffd25e', '#4fc3f7', '#ff7a6e', '#7ee08a', '#c08cff', '#
 
 const ls = () => (typeof localStorage !== 'undefined' ? localStorage : null);
 export function loadProfiles() { try { return JSON.parse(ls()?.getItem(KEY)) || []; } catch { return []; } }
-export function saveProfiles(list) { try { ls()?.setItem(KEY, JSON.stringify(list)); } catch { } }
-export function profileByName(name) { return loadProfiles().find(p => p.name === name) || null; }
+export function saveProfiles(list) { try { ls()?.setItem(KEY, JSON.stringify(list)); } catch { } try { dispatchEvent(new Event('sipky-profiles')); } catch { } }
+export function profileByName(name) { return loadProfiles().find(p => p.name === name) || remoteProfile(name); }
+// profily ze spárovaných telefonů (kamarád, ségra): jméno, barva, sady šipek – jen pro hru, cíle mají u sebe
+export function remoteProfiles() {
+  let fr = []; try { fr = JSON.parse(ls()?.getItem('sipky.friends')) || []; } catch { }
+  const mine = new Set(loadProfiles().map(p => p.name.toLowerCase())), seen = new Set(), out = [];
+  for (const f of fr) for (const p of f.profs || []) {
+    const k = p.name.toLowerCase(); if (mine.has(k) || seen.has(k)) continue;
+    seen.add(k); out.push({ ...p, id: 'r:' + p.name, goals: [], remote: true, from: f.name, fid: f.id });
+  }
+  return out;
+}
+const remoteProfile = name => remoteProfiles().find(p => p.name === name) || null;
+// co se o mých profilech pošle spárovaným telefonům
+export const shareProfiles = () => loadProfiles().slice(0, 8).map(p => ({ name: p.name, color: p.color, darts: (p.darts || []).slice(0, 6).map(d => ({ id: String(d.id), name: String(d.name).slice(0, 24) })), dart: p.dart }));
 
 export function addProfile(name) {
   const list = loadProfiles();

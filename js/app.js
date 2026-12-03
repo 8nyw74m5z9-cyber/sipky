@@ -14,7 +14,7 @@ import { numEn, segments } from './numen.js';
 import { mediaPut, mediaGet, mediaDel } from './media.js';
 import { loadPose, detectPose, drawPose } from './pose.js';
 import { resultCard, statsCard, shareCanvas, shareJSON } from './share.js';
-import { loadProfiles, addProfile, updateProfile, deleteProfile, profileByName, GOAL_TYPES, COLORS, goalState, goalText, fmtValue, checkGoals } from './profiles.js';
+import { loadProfiles, addProfile, updateProfile, deleteProfile, profileByName, remoteProfiles, shareProfiles, GOAL_TYPES, COLORS, goalState, goalText, fmtValue, checkGoals } from './profiles.js';
 import { Link } from './net.js';
 import { SimWorld, SimCamera } from './sim.js';
 import { applyLens } from './lens.js';
@@ -30,7 +30,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 27';
+const VERSION = '3. 12. – 28';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -926,7 +926,7 @@ function renderSetup() {
   const opts = { ...E.defaults, ...(setup.optsByType?.[setup.type] || {}) };
   const profs = loadProfiles(), profNames = profs.map(p => p.name);
   const freeProfs = profs.filter(p => !setup.players.includes(p.name));
-  const others = knownPlayers().filter(n => !setup.players.includes(n) && !profNames.includes(n) && !/^(Hráč|Host) \d+$/.test(n));
+  const others = knownPlayers().filter(n => !setup.players.includes(n) && !profNames.includes(n) && !remoteProfiles().some(p => p.name === n) && !/^(Hráč|Host) \d+$/.test(n));
   let h = `<div class="page"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Nová hra</h2></header>
   <h3>Hra</h3><div class="games">`;
   for (const [k, g] of Object.entries(GAMES)) h += `<button class="gcard ${k === setup.type ? 'sel' : ''}" data-act="settype" data-type="${k}">${esc(g.title)}</button>`;
@@ -943,12 +943,15 @@ function renderSetup() {
   setup.players.forEach((n, i) => {
     const pr = profileByName(n);
     h += `<div class="prow"><span class="pn">${pr ? `<i class="pdot" style="background:${pr.color}"></i>` : i + 1 + '.'}</span><input value="${esc(n)}" data-pi="${i}" class="pname">
+      ${pr && pr.remote ? `<span class="chip dim" title="Profil z telefonu: ${esc(pr.from)}">${I.phone}</span>` : ''}
       ${pr ? '' : `<button class="chip guest" data-act="pmkprof" data-i="${i}" title="Uložit jako profil">host · ${I.plus}profil</button>`}
       ${pr && pr.darts && pr.darts.length > 1 ? `<button class="chip" data-act="psetcyc" data-i="${i}" title="Sada šipek">${esc(activeSet(n) || '')}</button>` : ''}
       ${setup.type === 'x01' && setup.players.length > 1 ? `<button class="chip hcp ${(setup.hcp || {})[n] ? 'sel' : ''}" data-act="phcp" data-i="${i}" title="Handicap: začíná z nižšího skóre">${(setup.hcp || {})[n] ? 'od ' + (opts.start - setup.hcp[n]) : 'H'}</button>` : ''}
       <button class="ic" data-act="pup" data-i="${i}" ${i === 0 ? 'disabled' : ''}>${I.up}</button>
       <button class="ic" data-act="pdel" data-i="${i}" ${setup.players.length <= 1 ? 'disabled' : ''}>${I.x}</button></div>`;
   });
+  const remProfs = remoteProfiles().filter(p => !setup.players.includes(p.name));
+  if (remProfs.length) h += `<div class="plabel">Ze spárovaných telefonů</div><div class="chips">${remProfs.map(p => `<button class="chip" data-act="pknown" data-name="${esc(p.name)}" title="Z telefonu: ${esc(p.from)}"><i class="pdot" style="background:${p.color}"></i>${esc(p.name)} ${I.phone}</button>`).join('')}</div>`;
   if (freeProfs.length) h += `<div class="plabel">Přidat z profilů</div><div class="chips">${freeProfs.map(p => `<button class="chip" data-act="pknown" data-name="${esc(p.name)}"><i class="pdot" style="background:${p.color}"></i>${esc(p.name)}</button>`).join('')}</div>`;
   h += `<div class="plabel">Hra proti počítači</div><div class="chips">${BOT_LEVELS.map(([l, n]) => `<button class="chip" data-act="pbot" data-l="${l}" ${setup.players.includes(botName(l)) ? 'disabled' : ''}>+ ${n} (${l})</button>`).join('')}</div>`;
   const ghs = setup.players.filter(n => n && !isBot(n) && !/^(Hráč|Host) \d+$/.test(n)).map(n => { const a = lastMonthAvg(n); return a ? [n, Math.max(20, Math.round(a.avg)), a.label] : null; }).filter(Boolean);
@@ -1637,6 +1640,7 @@ function setupFriends() {
   if (friends) return friends;
   friends = new Friends({
     myName,
+    myProfs: shareProfiles,
     getKeys: historyKeys,
     getRecords: have => recordsMissing(have),
     onRecords: (recs, name) => {
@@ -1647,13 +1651,16 @@ function setupFriends() {
       }
     },
     onDelete: keys => { forgetRecords(keys); if (screen === 'stats') renderStats(); },
-    onChange: () => { if (screen === 'friends') renderFriends(); else if (screen === 'home') renderHome(); },
+    onChange: () => { if (screen === 'friends') renderFriends(); else if (screen === 'home') renderHome(); else if (screen === 'setup') renderSetup(); },
     onMessage: (id, m) => onFriendMsg(id, m),
     onAuthed: id => { const t = loadTour(); if (t) friends.sendTo(id, { t: 'mtour', tour: t }); },
     onPaired: name => { pairMsg = ''; toast(`Spárováno s: ${name}`); beep(1320, 0.12); if (screen === 'friends') renderFriends(); },
   });
   return friends;
 }
+// změněné profily hned poslat spárovaným telefonům
+let profPushT = null;
+addEventListener('sipky-profiles', () => { clearTimeout(profPushT); profPushT = setTimeout(() => { if (friends && friends.onlineCount) friends.send({ t: 'profs', profs: shareProfiles() }); }, 800); });
 function pushLastGame() {
   if (!friends || !friends.onlineCount) return;
   const h = loadHistory(), r = h[h.length - 1];
@@ -1673,7 +1680,7 @@ function renderFriends() {
   <div class="opt"><span>Moje jméno pro kamarády</span><input id="myname" class="myname" maxlength="24" value="${esc(myName())}"></div>`;
   if (list.length) {
     h += `<h3>Spárovaní (${list.length})</h3><div class="flist">${list.map(f => `<div class="fr"><i class="fdot ${F.isOn(f.id) ? 'on' : ''}"></i>
-      <span class="fn"><b>${esc(f.name)}</b><small>${!f.sec ? 'spáruj znovu (starší spárování)' : F.isOn(f.id) ? 'online – hry se vyměňují' : 'naposledy: ' + when(f.last)}</small></span>
+      <span class="fn"><b>${esc(f.name)}</b><small>${!f.sec ? 'spáruj znovu (starší spárování)' : F.isOn(f.id) ? 'online – hry se vyměňují' : 'naposledy: ' + when(f.last)}${f.profs && f.profs.length ? ' · profily: ' + f.profs.map(p => esc(p.name)).join(', ') : ''}</small></span>
       ${F.isOn(f.id) ? `<button class="chip" data-act="minv" data-id="${f.id}">Vyzvat na zápas</button>` : ''}<button class="ic" data-act="frdel" data-id="${f.id}" aria-label="Odebrat">${I.trash}</button></div>`).join('')}</div>
       <p class="help small">Zápas na dálku: každý hází doma na svůj terč, skóre se ukazuje oběma. Hraje se hra nastavená v Nové hře (${esc(GAMES[setup.type].title)}).</p>
       <button class="btn small" data-act="frsync">Zkusit spojit teď</button>`;
