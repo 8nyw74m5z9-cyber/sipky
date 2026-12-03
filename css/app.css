@@ -426,3 +426,9 @@ img.plogo { border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--p
 .pday .pd { font-weight: 600; font-size: 14px; display: flex; gap: 4px; align-items: center; } .pday .pd svg { width: 16px; height: 16px; color: #7dffa8; }
 .pday .pt small { display: block; opacity: .7; font-size: 12px; }
 .pday.today { border-color: rgba(255,210,94,.6); } .pday.done { opacity: .6; }
+
+.packs { margin: 4px 0 12px; }
+.pack { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; margin-bottom: 6px; padding: 6px 8px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
+.pack .pk { background: none; border: 0; color: inherit; text-align: left; padding: 4px; cursor: pointer; }
+.pack .pk small { display: block; opacity: .7; font-size: 12px; }
+.pack.sel { border-color: rgba(125,255,168,.55); background: rgba(125,255,168,.1); }

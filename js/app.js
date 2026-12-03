@@ -26,7 +26,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 16';
+const VERSION = '3. 12. – 18';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -68,7 +68,7 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } },
 };
-const settings = Object.assign({ voice: true, sound: true, useCam: true, source: 'camera', deviceId: null, walkon: true, voiceURI: null, rate: 1.05, pitch: 1, caller: 'cs', comments: true, voiceEnURI: null, sounds: {}, numLang: 'en', bounce: true, clips: true, voiceCtl: false, neural: true }, LS.get('sipky.settings', {}));
+const settings = Object.assign({ voice: true, sound: true, useCam: true, source: 'camera', deviceId: null, walkon: true, voiceURI: null, rate: 1.05, pitch: 1, caller: 'cs', comments: true, voiceEnURI: null, sounds: {}, numLang: 'en', bounce: true, clips: true, voiceCtl: false, neural: true, callerPack: 'thomasdrsny' }, LS.get('sipky.settings', {}));
 const saveSettings = () => LS.set('sipky.settings', settings);
 let cal = LS.get('sipky.cal', null);
 let setup = LS.get('sipky.setup', { type: 'x01', opts: {}, players: ['Hráč 1'] });
@@ -175,10 +175,13 @@ function clipCheck(g, r) {
   const sub = `${p.name} · ${gameName(g)} · ${new Date().toLocaleDateString('cs-CZ')}`;
   hl.clip(title, sub).then(m => { if (m) toast(`Uloženo do Momentů: ${title}`); });
 }
-// ---------- nahraný volač (předgenerované nahrávky voice/en/*.mp3) ----------
+// ---------- nahraný vyvolávač (balíčky nahrávek voice/<balíček>/*.mp3, seznam ve voice/packs.json) ----------
+let packs = null;
+function loadPacks() { if (!packs) packs = fetch('voice/packs.json').then(r => r.json()).catch(() => [{ id: 'thomas', name: 'Thomas', desc: '' }]); return packs; }
 const clipCache = new Map();
 async function clipBuf(name) {
-  if (!clipCache.has(name)) clipCache.set(name, fetch(`voice/en/${name}.mp3`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(b => actx.decodeAudioData(b)).catch(e => { clipCache.delete(name); throw e; }));
+  name = (settings.callerPack || 'thomasdrsny') + '/' + name;
+  if (!clipCache.has(name)) clipCache.set(name, fetch(`voice/${name}.mp3`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(b => actx.decodeAudioData(b)).catch(e => { clipCache.delete(name); throw e; }));
   return clipCache.get(name);
 }
 let neuralSeq = 0;
@@ -238,14 +241,12 @@ function neuralCall(g, r) {
     const setWon = g.opts.sets > 1 && g.setOver;
     const legNo = g.opts.sets > 1 ? g.players.reduce((a, q) => a + q.legs, 0) : g.leg;
     steps.push(g.over ? 'match' : setWon ? `set${Math.min(11, g.setNo || 1)}` : `leg${Math.min(11, legNo)}`);
-    steps.push([p.name, lang === 'en' ? 'en' : 'cs']);
   } else if (r.bust) steps.push('noscore');
   else steps.push(`n${Math.max(0, Math.min(180, t.total || 0))}`);
   neuralRest();
   function neuralRest() {
-    // komentář (bez hlavní hlášky, ta je z nahrávky)
-    if (settings.comments !== false && c.tail) steps.push([c.tail, lang]);
-    if (!r.legWon && !g.over && p.score >= 2 && p.score <= 170 && hint(g)) { steps.push([p.name, lang === 'en' ? 'en' : 'cs']); steps.push(`r${p.score}`); }
+    // mluví jen nahraný vyvolávač – jméno ani komentář systémovým hlasem (jinak se hlas v půlce hlášky mění)
+    if (!r.legWon && !g.over && p.score >= 2 && p.score <= 170 && hint(g)) steps.push(`r${p.score}`);
     neuralSay(custom ? steps.filter(x => typeof x !== 'string' || x[0] === 'r') : steps);
   }
 }
@@ -468,7 +469,7 @@ function doNext(auto) {
   pushUndo();
   const was = game.turnDone || game.legOver;
   nextTurn(game);
-  if (game.bullDone) { const n = game.bullDone; game.bullDone = null; toast(`Začíná ${n}`, 2500); if (neuralOn()) neuralSay([[n, 'cs'], 'tothrow', 'gameon']); else say(`Začíná ${n}. Hra!`); }
+  if (game.bullDone) { const n = game.bullDone; game.bullDone = null; toast(`Začíná ${n}`, 2500); if (neuralOn()) neuralSay(['gameon']); else say(`Začíná ${n}. Hra!`); }
   else if (game.bullup && game.bullup.again && !game.turn.length && game.cur === game.legStarter) toast('Nerozhodně – házejte znovu');
   if (!was) callTurn(game, game.lastResult);
   else if (auto) beep(600, 0.12);
@@ -1657,10 +1658,18 @@ function renderLink() {
 }
 
 // ---------- nastavení ----------
+function renderPacks() {
+  loadPacks().then(L => {
+    const el = document.getElementById('packs'); if (!el) return;
+    const cur = settings.callerPack || 'thomasdrsny';
+    el.innerHTML = `<div class="plabel">Vyvolávač (${L.length})</div>` + L.map(p => `<div class="pack ${p.id === cur ? 'sel' : ''}"><button class="pk" data-act="setpack" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc(p.desc || '')}</small></button><button class="chip" data-act="packtry" data-id="${esc(p.id)}">${I.play}Ukázka</button></div>`).join('');
+  });
+}
 function renderSettings() {
+  renderPacks(); // doplní se asynchronně po vykreslení
   const sw = (k, l) => `<div class="opt"><span>${l}</span><div class="seg"><button class="${settings[k] ? 'sel' : ''}" data-act="setb" data-k="${k}" data-v="1">Ano</button><button class="${!settings[k] ? 'sel' : ''}" data-act="setb" data-k="${k}" data-v="0">Ne</button></div></div>`;
   app.innerHTML = `<div class="page"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Nastavení</h2></header>
-    ${sw('voice', 'Hlásit skóre hlasem')}${sw('sound', 'Pípnutí při zásahu')}${sw('useCam', 'Počítat kamerou')}${sw('bounce', 'Poznat odraženou šipku (za 0)')}${sw('clips', 'Ukládat videa nejlepších momentů')}${sw('neural', 'Volač nahraným hlasem (kvalitní britský, X01)')}${VoiceControl.supported ? sw('voiceCtl', 'Hlasové ovládání (další, zpět, mimo, treble dvacet…)') : ''}${sw('walkon', 'Nástupy hráčů (hudba a hlasatel)')}
+    ${sw('voice', 'Hlásit skóre hlasem')}${sw('sound', 'Pípnutí při zásahu')}${sw('useCam', 'Počítat kamerou')}${sw('bounce', 'Poznat odraženou šipku (za 0)')}${sw('clips', 'Ukládat videa nejlepších momentů')}${sw('neural', 'Volač nahraným hlasem (kvalitní britský, X01)')}<div id="packs" class="packs"></div>${VoiceControl.supported ? sw('voiceCtl', 'Hlasové ovládání (další, zpět, mimo, treble dvacet…)') : ''}${sw('walkon', 'Nástupy hráčů (hudba a hlasatel)')}
     <h3>Volač a komentátor (X01)</h3>
     <div class="opt"><span>Volač</span><div class="seg"><button class="${settings.caller !== 'en' ? 'sel' : ''}" data-act="setv" data-k="caller" data-v="cs">Česky</button><button class="${settings.caller === 'en' ? 'sel' : ''}" data-act="setv" data-k="caller" data-v="en">Anglicky (jako v TV)</button></div></div>
     ${settings.caller !== 'en' ? `<div class="opt"><span>Čísla říkat</span><div class="seg"><button class="${settings.numLang !== 'cs' ? 'sel' : ''}" data-act="setv" data-k="numLang" data-v="en">Anglicky</button><button class="${settings.numLang === 'cs' ? 'sel' : ''}" data-act="setv" data-k="numLang" data-v="cs">Česky</button></div></div>` : ''}
@@ -1778,6 +1787,8 @@ const actions = {
     toast(`Profil ${r.profile.name} založen – statistiky se budou sbírat`); renderSetup();
   },
   padd: () => { if (setup.players.length >= 8) return toast('Nejvíc 8 hráčů'); let k = 1; while (setup.players.includes('Host ' + k)) k++; setup.players.push('Host ' + k); LS.set('sipky.setup', setup); renderSetup(); },
+  setpack: el => { settings.callerPack = el.dataset.id; saveSettings(); renderPacks(); },
+  packtry: el => { unlockAudio(); const was = settings.callerPack, v = settings.voice; settings.callerPack = el.dataset.id; settings.voice = true; neuralSay(['n180', 'n60', 'r104', 'leg1']).finally(() => { settings.voice = v; }); settings.callerPack = was; },
   vctoggle: () => { if (vc.on) { vc.stop(); vcState = 'paused'; } else { vcState = 'off'; vc.start(); } updateCamChips(); },
   clipdel: el => { if (confirm('Smazat tento moment?')) { deleteClip(+el.dataset.id); renderClips(); } },
   clipshare: async el => {
