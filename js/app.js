@@ -21,6 +21,7 @@ import { applyLens } from './lens.js';
 import { aimAdvice, biasText, doubleAdvice } from './aim.js';
 import { weekPlan } from './training.js';
 import { makeBackup, backupInfo, restoreBackup, persistStorage } from './backup.js';
+import { haptic, setHaptic } from './haptic.js';
 import { logSample, loadDbg, exportDbg, clearDbg } from './camdebug.js';
 import { BOT_LEVELS, isBot, botName, botDart, botAim, ghostName, setGhost } from './bot.js';
 import { dailyFor, markDaily, badgesOf, newBadges } from './challenges.js';
@@ -29,7 +30,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 23';
+const VERSION = '3. 12. – 24';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -71,7 +72,8 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } },
 };
-const settings = Object.assign({ voice: true, sound: true, useCam: true, source: 'camera', deviceId: null, walkon: true, voiceURI: null, rate: 1.05, pitch: 1, caller: 'cs', comments: true, voiceEnURI: null, sounds: {}, numLang: 'en', bounce: true, clips: true, voiceCtl: false, neural: true, callerPack: 'thomasdrsny', camDebug: true, review: true, precheck: true }, LS.get('sipky.settings', {}));
+const settings = Object.assign({ voice: true, sound: true, useCam: true, source: 'camera', deviceId: null, walkon: true, voiceURI: null, rate: 1.05, pitch: 1, caller: 'cs', comments: true, voiceEnURI: null, sounds: {}, numLang: 'en', bounce: true, clips: true, voiceCtl: false, neural: true, callerPack: 'thomasdrsny', camDebug: true, review: true, precheck: true, haptic: true }, LS.get('sipky.settings', {}));
+setHaptic(settings.haptic);
 const saveSettings = () => LS.set('sipky.settings', settings);
 let cal = LS.get('sipky.cal', null);
 let setup = LS.get('sipky.setup', { type: 'x01', opts: {}, players: ['Hráč 1'] });
@@ -542,6 +544,8 @@ function registerDart(d, fromCam) {
     for (const id of coaches) link.send({ type: 'dart', label: dartLabel(d), aim: dartLabel({ seg: aim[0], mult: aim[1] || 1 }), dist, good, who, at: Date.now() }, id);
   }
   if (fromCam) beep(d.mult === 0 ? 300 : d.mult === 3 ? 1320 : d.mult === 2 ? 1100 : 900);
+  { const last = game.turns && game.turns[game.turns.length - 1];
+    haptic(game.over || r.legWon || r.gameWon ? 'win' : r.bust ? 'bust' : game.type === 'x01' && game.turnDone && last && last.total === 180 ? 'big' : d.mult === 3 ? 'treble' : d.mult === 2 ? 'double' : fromCam ? 'dart' : 'none'); }
   if (r.kick) { toast(`${r.kick.join(', ')} → 0`, 1800); say(`${r.kick.join(' a ')} jde na nulu`); beep(220, 0.25); }
   if (game.turnDone) callTurn(game, r);
   afterChange();
@@ -1973,6 +1977,7 @@ function renderSettings() {
     ${settings.caller !== 'en' ? `<div class="opt"><span>Čísla říkat</span><div class="seg"><button class="${settings.numLang !== 'cs' ? 'sel' : ''}" data-act="setv" data-k="numLang" data-v="en">Anglicky</button><button class="${settings.numLang === 'cs' ? 'sel' : ''}" data-act="setv" data-k="numLang" data-v="cs">Česky</button></div></div>` : ''}
     ${sw('comments', 'Hlášky komentátora během hry')}
     ${sw('review', 'Rozbor po hře hlasem (co nešlo, co zkusit)')}
+    ${sw('haptic', 'Haptická odezva (cvaknutí při klepnutí, doublu, trebli, přes a výhře)')}
     ${sw('precheck', 'Kontrola kamery před zápasem (nejvýš jednou za 3 hodiny)')}
     ${settings.caller === 'en' || settings.numLang !== 'cs' ? (() => {
       const V = voices().filter(v => /^en/i.test(v.lang)), cur = pickVoice('en');
@@ -2283,7 +2288,7 @@ const actions = {
   statsvs: el => { statsVs = el.dataset.name || null; renderStats(); window.scrollTo(0, 0); },
   delplayer: () => { if (confirm(`Smazat statistiky hráče ${statsPlayer}?`)) { deletePlayer(statsPlayer); statsPlayer = null; renderStats(); } },
   setv: el => { settings[el.dataset.k] = el.dataset.v; saveSettings(); renderSettings(); },
-  setb: el => { settings[el.dataset.k] = el.dataset.v === '1'; saveSettings(); renderSettings(); },
+  setb: el => { settings[el.dataset.k] = el.dataset.v === '1'; saveSettings(); setHaptic(settings.haptic); renderSettings(); },
   wipe: () => { if (confirm('Opravdu smazat všechny hry, statistiky i kalibraci?')) { localStorage.clear(); location.reload(); } },
   linkhost: async () => {
     role = 'main';
@@ -2316,7 +2321,7 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled) return;
   const f = actions[el.dataset.act];
-  if (f) { e.preventDefault(); f(el); }
+  if (f) { e.preventDefault(); haptic('tap'); f(el); }
 });
 document.addEventListener('change', e => {
   const id = e.target.id;
