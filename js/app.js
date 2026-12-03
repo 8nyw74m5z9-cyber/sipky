@@ -30,7 +30,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 26';
+const VERSION = '3. 12. – 27';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -587,8 +587,8 @@ function findTurnStart() {
   }
   return null;
 }
-// přepínač Ano/Ne: skutečný iOS přepínač (šedý = ne, zelený = ano); na iPhonu sám cvakne
-const tgl = (k, l) => `<label class="opt tglrow"><span>${l}</span><input type="checkbox" switch class="tgl" data-sw="${k}" ${settings[k] ? 'checked' : ''}></label>`;
+// volba Ano/Ne: vybrané Ano zeleně, vybrané Ne šedě
+const tgl = (k, l) => `<div class="opt"><span>${l}</span><div class="seg yn"><button class="${settings[k] ? 'sel on' : ''}" data-act="setb" data-k="${k}" data-v="1">Ano</button><button class="${!settings[k] ? 'sel off' : ''}" data-act="setb" data-k="${k}" data-v="0">Ne</button></div></div>`;
 // celý snímek z kamery (do 1280 px) pro ladění automatické kalibrace
 const autoShot = src => { const w = src.videoWidth || src.width, h = src.videoHeight || src.height, k = Math.min(1, 1280 / Math.max(w, h)); const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c; };
 const dbgOn = () => settings.camDebug && settings.useCam && cam && cam.running && cal && !cal.sim;
@@ -2290,7 +2290,7 @@ const actions = {
   statsvs: el => { statsVs = el.dataset.name || null; renderStats(); window.scrollTo(0, 0); },
   delplayer: () => { if (confirm(`Smazat statistiky hráče ${statsPlayer}?`)) { deletePlayer(statsPlayer); statsPlayer = null; renderStats(); } },
   setv: el => { settings[el.dataset.k] = el.dataset.v; saveSettings(); renderSettings(); },
-  setb: el => { settings[el.dataset.k] = el.dataset.v === '1'; saveSettings(); setHaptic(settings.haptic); renderSettings(); },
+  setb: el => { settings[el.dataset.k] = el.dataset.v === '1'; saveSettings(); setHaptic(settings.haptic); syncHapLayers(); renderSettings(); },
   wipe: () => { if (confirm('Opravdu smazat všechny hry, statistiky i kalibraci?')) { localStorage.clear(); location.reload(); } },
   linkhost: async () => {
     role = 'main';
@@ -2332,6 +2332,12 @@ function addHapLayers(root) {
     if (getComputedStyle(b).position === 'static') b.style.position = 'relative';
     b.appendChild(i);
   }
+}
+// vypnutá haptika = neviditelné přepínače pryč, zapnutá = znovu přidat
+function syncHapLayers() {
+  if (settings.haptic) return addHapLayers(document.body);
+  document.querySelectorAll('.haplayer').forEach(x => x.remove());
+  document.querySelectorAll('[data-hap]').forEach(x => delete x.dataset.hap);
 }
 if (IOS_HAP) new MutationObserver(() => addHapLayers(document.body)).observe(document.body, { childList: true, subtree: true });
 // cvaknutí na každé tlačítko, čip, přepínač i klepnutí do terče (ještě před akcí, dokud trvá dotyk)
