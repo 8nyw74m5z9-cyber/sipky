@@ -30,7 +30,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 24';
+const VERSION = '3. 12. – 25';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -2317,11 +2317,16 @@ const actions = {
   leavecam: () => { if (link) link.close(); link = null; role = 'main'; linkStatus = ''; go('home'); },
 };
 
+// cvaknutí na každé tlačítko, čip, přepínač i klepnutí do terče (ještě před akcí, dokud trvá dotyk)
+document.addEventListener('click', e => {
+  const t = e.target.closest('button, [data-act], a, label, select, input[type=checkbox], input[type=radio], svg');
+  if (t && !t.disabled && !document.head.contains(t)) haptic('tap'); // head = vlastní cvakací přepínač haptiky
+}, true);
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled) return;
   const f = actions[el.dataset.act];
-  if (f) { e.preventDefault(); haptic('tap'); f(el); }
+  if (f) { e.preventDefault(); f(el); }
 });
 document.addEventListener('change', e => {
   const id = e.target.id;
