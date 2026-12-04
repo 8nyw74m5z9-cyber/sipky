@@ -29,7 +29,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '4. 12. – 32';
+const VERSION = '4. 12. – 33';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------

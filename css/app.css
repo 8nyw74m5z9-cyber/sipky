@@ -524,7 +524,9 @@ input.tgl { accent-color: var(--green); width: 51px; height: 31px; margin: 0; fl
 input.tgl::track { background: rgba(120, 120, 128, .45); }
 input.tgl:checked::track { background: var(--green); }
 /* neviditelný přepínač přes tlačítko kvůli cvaknutí na iPhonu */
-.haplayer { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: .001; z-index: 5; cursor: pointer; border: 0; }
+.haplayer { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: .001; z-index: 5; cursor: pointer; border: 0; touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.hapboard { touch-action: none; }
+button, .chip, .tile, .gcard { touch-action: pan-y pinch-zoom; }
 
 /* Ano/Ne: vybrané Ano zeleně, vybrané Ne šedě */
 .seg.yn button.sel.on { background: var(--green); color: #fff; }
