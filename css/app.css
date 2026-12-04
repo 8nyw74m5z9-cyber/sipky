@@ -204,7 +204,7 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 /* statistiky */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(106px, 1fr)); gap: 10px; }
 .tile { border-radius: 20px; padding: 12px 8px; text-align: center; }
-.tv { font: 800 26px var(--round); font-variant-numeric: tabular-nums; } .tl { font-size: 12px; color: var(--mut); font-weight: 600; } .ts { font-size: 11px; color: var(--faint); }
+.tval { font: 800 26px var(--round); font-variant-numeric: tabular-nums; } .tl { font-size: 12px; color: var(--mut); font-weight: 600; } .ts { font-size: 11px; color: var(--faint); }
 .trend { width: 100%; max-width: 520px; } .trend polyline { fill: none; stroke: #30d158; stroke-width: 2.5; stroke-linejoin: round; } .trend text { fill: var(--mut); font-size: 10px; }
 .dbl { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px; }
 .dc { display: grid; grid-template-columns: 44px 1fr 78px; align-items: center; gap: 8px; font-size: 14px; padding: 8px 10px; border-radius: 14px; background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .1); }

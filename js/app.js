@@ -29,7 +29,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '3. 12. – 31';
+const VERSION = '4. 12. – 32';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -1484,7 +1484,7 @@ function renderStats() {
   h += `<div class="opt"><span>Období</span><div class="seg">${PERIODS.map(([k, l]) => `<button class="${k === per[0] ? 'sel' : ''}" data-act="statsper" data-v="${k}">${l}</button>`).join('')}</div></div>`;
   if (statsVs) return renderCompare(h, since, per);
   const s = playerStats(statsPlayer, since), x = s.x01;
-  const tile = (l, v, sub = '') => `<div class="tile"><div class="tv">${v}</div><div class="tl">${l}</div>${sub ? `<div class="ts">${sub}</div>` : ''}</div>`;
+  const tile = (l, v, sub = '') => `<div class="tile"><div class="tval">${v}</div><div class="tl">${l}</div>${sub ? `<div class="ts">${sub}</div>` : ''}</div>`;
   const pct = (a, b) => b ? Math.round(a / b * 100) + ' %' : '–';
   if (!s.games) h += `<p class="help">V tomhle období žádná hra.</p>`;
   else h += `<h3>Přehled · ${per[1].toLowerCase()}</h3><div class="tiles">
@@ -2350,7 +2350,14 @@ function addHapLayers(root) {
     if (getComputedStyle(wrap).position === 'static') wrap.style.position = 'relative';
     const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); i.className = 'haplayer hapboard'; i.tabIndex = -1; i.setAttribute('aria-hidden', 'true');
     const place = () => { const a = wrap.getBoundingClientRect(), r = svg.getBoundingClientRect(); Object.assign(i.style, { left: r.left - a.left + 'px', top: r.top - a.top + 'px', width: r.width + 'px', height: r.height + 'px', inset: 'auto' }); };
-    i.addEventListener('click', ev => { ev.stopPropagation(); svg.dispatchEvent(new MouseEvent('click', { clientX: ev.clientX, clientY: ev.clientY, bubbles: false })); });
+    let px = null, py = null;
+    i.addEventListener('pointerdown', ev => { px = ev.clientX; py = ev.clientY; });
+    i.addEventListener('touchstart', ev => { const t = ev.touches[0]; if (t) { px = t.clientX; py = t.clientY; } }, { passive: true });
+    i.addEventListener('click', ev => {
+      ev.stopPropagation(); i.checked = false;
+      const x = px != null ? px : ev.clientX, y = py != null ? py : ev.clientY; px = py = null;
+      svg.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: y, bubbles: false }));
+    });
     wrap.appendChild(i); place(); requestAnimationFrame(place);
   }
 }
@@ -2361,6 +2368,16 @@ function syncHapLayers() {
   document.querySelectorAll('[data-hap]').forEach(x => delete x.dataset.hap);
 }
 if (IOS_HAP) new MutationObserver(() => addHapLayers(document.body)).observe(document.body, { childList: true, subtree: true });
+// posouvání prstem nesmí otevřít dlaždici: dotyk, který ujel víc než 10 px, nebo začal u samého kraje displeje, se nebere jako klepnutí
+let tch = null;
+document.addEventListener('touchstart', e => { const t = e.touches[0]; tch = t && e.touches.length === 1 ? { x: t.clientX, y: t.clientY, moved: false, edge: t.clientX < 14 || t.clientX > innerWidth - 14, at: Date.now() } : null; }, { capture: true, passive: true });
+document.addEventListener('touchmove', e => { const t = e.touches[0]; if (tch && t && Math.hypot(t.clientX - tch.x, t.clientY - tch.y) > 10) tch.moved = true; }, { capture: true, passive: true });
+window.addEventListener('scroll', () => { if (tch) tch.moved = true; }, { capture: true, passive: true });
+document.addEventListener('click', e => {
+  if (!tch || Date.now() - tch.at > 1500) return;
+  const bad = tch.moved || (tch.edge && !e.target.closest('svg, .hapboard'));
+  if (bad) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
 // cvaknutí na každé tlačítko, čip, přepínač i klepnutí do terče (ještě před akcí, dokud trvá dotyk)
 document.addEventListener('click', e => {
   const t = e.target.closest('button, [data-act], a, label, select, input[type=checkbox], input[type=radio], svg');
