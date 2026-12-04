@@ -29,7 +29,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '4. 12. – 34';
+const VERSION = '4. 12. – 35';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -2337,9 +2337,12 @@ const IOS_HAP = !navigator.vibrate && /iP(hone|ad|od)|Macintosh/.test(navigator.
 function addHapLayers(root) {
   if (!IOS_HAP || !settings.haptic) return;
   // tlačítka cvakají jen ve hře a v kontrole kamery: jinde se stránka posouvá a skrytý přepínač by posouvání blokoval
+  // výjimka: okna (dialogy), která se celá vejdou na displej a nic se v nich neposouvá
   const playing = screen === 'game' || screen === 'check';
-  if (!playing) document.querySelectorAll('.haplayer:not(.hapboard)').forEach(x => { delete x.parentElement.dataset.hap; x.remove(); });
-  if (playing) for (const b of root.querySelectorAll('button:not([data-hap]), .chip:not([data-hap])')) {
+  const ok = b => playing || (b.closest('.dlg') && b.closest('.dlg').scrollHeight <= b.closest('.dlg').clientHeight + 1);
+  document.querySelectorAll('.haplayer:not(.hapboard)').forEach(x => { if (!ok(x.parentElement)) { delete x.parentElement.dataset.hap; x.remove(); } });
+  for (const b of root.querySelectorAll('button:not([data-hap]), .chip:not([data-hap])')) {
+    if (!ok(b)) continue;
     b.dataset.hap = '1';
     if (b.closest('svg')) continue;
     const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); i.className = 'haplayer'; i.tabIndex = -1; i.setAttribute('aria-hidden', 'true');
