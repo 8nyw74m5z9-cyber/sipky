@@ -29,7 +29,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '5. 12. – 43';
+const VERSION = '5. 12. – 44';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -425,6 +425,8 @@ function stopCamera() {
   sim = null; simWorld = null;
   updateSources();
 }
+// AR model odhodové čáry, posunutý dolů o tolik, o kolik iPhone vzal za podlahu vyšší plochu
+const arHref = () => `ar/${settings.arDrop ? 'oche_' + settings.arDrop : 'oche'}.usdz#allowsContentScaling=0`;
 // srozumitelná česká hláška místo anglické chyby prohlížeče
 function camErrText(e) {
   const n = e && e.name, m = String(e && e.message || '');
@@ -1174,11 +1176,13 @@ async function renderCalib() {
     <div class="row"><button class="btn primary" data-act="calauto">${I.target}<span>Najít terč automaticky</span></button></div>
     ${settings.useCam && cal && !cal.fresh ? `<div class="row"><button class="btn" data-act="chkcheck">${I.eye}<span>Kontrola kamery (3 zkušební šipky)</span></button></div>` : ''}
     <h3>Umístění terče a odhodové čáry</h3>
-    <a href="ar/oche.usdz#allowsContentScaling=0" class="btn primary">${I.target}<span>Vyznačit čáru a střed terče (AR)</span></a>
+    <a href="${arHref()}" id="arlink" class="btn primary">${I.target}<span>Vyznačit čáru a střed terče (AR)</span></a>
     <p class="help">Otevře se rozšířená realita iPhonu (měří LiDARem, ve skutečné velikosti). Nahoře musí být zvolené <b>AR</b>.
       Nejdřív namiř na <b>volnou</b> podlahu 1–2 m před sebou (ne na krabici, polštář ani nábytek – iPhone by vzal jejich horní plochu jako podlahu) a pomalu s telefonem přejížděj, dokud podlahu nenajde – model na ni dosedne a telefon jemně cvakne.
       Když čára visí ve vzduchu (třeba v kolenou), podlaha se nechytla: model chyť prstem a přetáhni ho na podlahu, nebo AR zavři a zkus znovu s víc světla.
-      Posuň ho a otoč tak, aby <b>bílá čára</b> ležela přesně u paty zdi pod terčem a svislá linka šla po zdi.
+      Když pořád visí, odhadni, o kolik je nad podlahou, nastav to tady a AR otevři znovu – model se o tolik posune dolů:</p>
+    <div class="opt"><span>Čára nad podlahou o</span><div class="row" style="margin:0;align-items:center;flex-wrap:nowrap"><button class="btn small" data-act="ardrop" data-d="-10">−10</button><button class="btn small" data-act="ardrop" data-d="-2">−2</button><b id="ardropv" style="min-width:58px;text-align:center">${settings.arDrop || 0} cm</b><button class="btn small" data-act="ardrop" data-d="2">+2</button><button class="btn small" data-act="ardrop" data-d="10">+10</button></div></div>
+    <p class="help">Model posuň a otoč tak, aby <b>bílá čára</b> ležela přesně u paty zdi pod terčem a svislá linka šla po zdi.
       <b>Červený křížek</b> = střed bullu 173 cm nad podlahou (žlutý kruh = obrys terče), <b>zelená čára</b> = odhodová čára, její hrana blíž k terči je 237 cm od čela terče.
       Prsty model nezvětšíš – měřítko zůstává 1 : 1.</p>
     <p class="help">Vytáhni šipky a ťukni na <b>Najít terč automaticky</b>. Žlutá síť musí sedět na dráty terče a číslo <b>20</b> být u dvacítky – když je jinde, otoč síť šipkami. Jde to i ručně: přetáhni 5 bodů (průsečíky <b>vnějšího drátu double</b> s dráty <b>20|1, 6|10, 3|19, 11|14</b> a <b>střed bullu</b>) a ulož.</p>
@@ -2339,6 +2343,11 @@ const actions = {
     go('calib');
   },
   linkclose: () => { if (link) link.close(); link = null; coaches.clear(); for (const k of Object.keys(remotes)) delete remotes[k]; updateSources(); linkStatus = ''; render(); },
+  ardrop: el => {
+    settings.arDrop = Math.max(0, Math.min(60, (settings.arDrop || 0) + +el.dataset.d)); saveSettings();
+    const v = document.getElementById('ardropv'), a = document.getElementById('arlink');
+    if (v) v.textContent = settings.arDrop + ' cm'; if (a) a.href = arHref();
+  },
   camretry: () => { if (cam) cam.stopVideo(); renderCalib(); },
   leavecam: () => { if (link) link.close(); link = null; role = 'main'; linkStatus = ''; go('home'); },
 };

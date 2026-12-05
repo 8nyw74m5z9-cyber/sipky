@@ -4,7 +4,7 @@
 #   svislá linka   – po zdi nahoru ke křížku
 #   červený křížek – střed bullu 173 cm nad podlahou, žlutý kruh = obrys terče (451 mm)
 #   zelená čára    – odhodová čára, přední hrana 237 cm od čela terče (měřeno po podlaze)
-# Použití: python tools/gen_oche_usdz.py  -> ar/oche.usdz
+# Použití: python tools/gen_oche_usdz.py  -> ar/oche.usdz + ar/oche_2 … oche_60.usdz (model posunutý o N cm dolů)
 import math, os, zipfile
 
 BULL_H, OCHE = 1.73, 2.37
@@ -68,7 +68,8 @@ parts = [
 ]
 mats = {'White': (1, 1, 1), 'Grey': (0.75, 0.75, 0.75), 'Green': (0.2, 1, 0.35), 'Red': (1, 0.15, 0.1), 'Yellow': (1, 0.85, 0.1)}
 
-usda = f'''#usda 1.0
+def build(drop):
+  return f'''#usda 1.0
 (
     defaultPrim = "Root"
     metersPerUnit = 1
@@ -88,21 +89,26 @@ def Xform "Root" (
     }}
 
     def Xform "Geo"
-    {{{''.join(mesh(n, g, m) for n, g, m in parts)}
+    {{
+        double3 xformOp:translate = (0, {-drop:.3f}, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]{''.join(mesh(n, g, m) for n, g, m in parts)}
     }}
 }}
 '''
 
 # usdz = nekomprimovaný zip, data každého souboru musí začínat na násobku 64 bajtů
+# drop = o kolik je plocha, kterou iPhone vzal za podlahu, výš než skutečná podlaha (posun celého modelu dolů)
+def write(path, usda):
+    data, name = usda.encode('utf-8'), 'oche.usda'
+    pad = (-(30 + len(name) + 4)) % 64
+    zi = zipfile.ZipInfo(name, date_time=(2026, 12, 5, 0, 0, 0))
+    zi.compress_type = zipfile.ZIP_STORED
+    zi.extra = (0x1986).to_bytes(2, 'little') + pad.to_bytes(2, 'little') + bytes(pad)
+    with zipfile.ZipFile(path, 'w') as z: z.writestr(zi, data)
+    with open(path, 'rb') as fh: raw = fh.read()
+    assert raw.index(data[:20]) % 64 == 0
+
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
-data, name = usda.encode('utf-8'), 'oche.usda'
-head = 30 + len(name)
-pad = (-(head + 4)) % 64
-zi = zipfile.ZipInfo(name, date_time=(2026, 12, 5, 0, 0, 0))
-zi.compress_type = zipfile.ZIP_STORED
-zi.extra = (0x1986).to_bytes(2, 'little') + pad.to_bytes(2, 'little') + b'\0' * pad
-with zipfile.ZipFile(OUT, 'w') as z: z.writestr(zi, data)
-with open(OUT, 'rb') as fh: raw = fh.read()
-off = raw.index(data[:20])
-assert off % 64 == 0, off
-print('ok', os.path.abspath(OUT), len(raw), 'B, data na', off)
+write(OUT, build(0))
+for cm in range(2, 62, 2): write(OUT.replace('oche.usdz', f'oche_{cm}.usdz'), build(cm / 100))
+print('ok', len(os.listdir(os.path.dirname(OUT))), 'souborů')
