@@ -29,7 +29,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '5. 12. – 40';
+const VERSION = '5. 12. – 41';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -1173,6 +1173,12 @@ async function renderCalib() {
     <div class="calstatus" id="calstatus"></div>
     <div class="row"><button class="btn primary" data-act="calauto">${I.target}<span>Najít terč automaticky</span></button></div>
     ${settings.useCam && cal && !cal.fresh ? `<div class="row"><button class="btn" data-act="chkcheck">${I.eye}<span>Kontrola kamery (3 zkušební šipky)</span></button></div>` : ''}
+    <h3>Umístění terče a odhodové čáry</h3>
+    <a rel="ar" href="ar/oche.usdz#allowsContentScaling=0" class="arlink"><img src="ar/ar-btn.png" alt="Vyznačit čáru a střed terče (AR)"></a>
+    <p class="help">Otevře se rozšířená realita iPhonu (na 16 Pro měří LiDARem, ve skutečné velikosti). Namiř na podlahu u zdi, model se na ni položí.
+      Posuň ho a otoč tak, aby <b>bílá čára</b> ležela přesně u paty zdi pod terčem a svislá linka šla po zdi.
+      <b>Červený křížek</b> = střed bullu 173 cm nad podlahou (žlutý kruh = obrys terče), <b>zelená čára</b> = odhodová čára, její hrana blíž k terči je 237 cm od čela terče.
+      Prsty model nezvětšíš – měřítko zůstává 1 : 1.</p>
     <p class="help">Vytáhni šipky a ťukni na <b>Najít terč automaticky</b>. Žlutá síť musí sedět na dráty terče a číslo <b>20</b> být u dvacítky – když je jinde, otoč síť šipkami. Jde to i ručně: přetáhni 5 bodů (průsečíky <b>vnějšího drátu double</b> s dráty <b>20|1, 6|10, 3|19, 11|14</b> a <b>střed bullu</b>) a ulož.</p>
     <div class="row"><button class="btn small" data-act="calrot" data-d="-36">↺ Otočit</button><button class="btn small" data-act="calrot" data-d="36">Otočit ↻</button></div>
     <div class="row"><button class="btn" data-act="calsave">Uložit kalibraci</button><button class="btn" data-act="calreset">Výchozí body</button><button class="btn" data-act="calempty">Terč je prázdný</button></div>

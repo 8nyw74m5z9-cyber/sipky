@@ -531,3 +531,5 @@ button, .chip, .tile, .gcard { touch-action: pan-y pinch-zoom; }
 /* Ano/Ne: vybrané Ano zeleně, vybrané Ne šedě */
 .seg.yn button.sel.on { background: var(--green); color: #fff; }
 .seg.yn button.sel.off { background: rgba(142, 142, 147, .55); color: #fff; }
+
+.arlink { display: block; margin: 4px 0 6px; } .arlink img { display: block; width: 100%; height: auto; }
