@@ -91,7 +91,8 @@ def Xform "Root" (
     def Xform "Geo"
     {{
         double3 xformOp:translate = (0, {-drop:.3f}, 0)
-        uniform token[] xformOpOrder = ["xformOp:translate"]{''.join(mesh(n, g, m) for n, g, m in parts)}
+        float xformOp:rotateX = {-90 if align == 'vertical' else 0}
+        uniform token[] xformOpOrder = ["xformOp:rotateX", "xformOp:translate"]{''.join(mesh(n, g, m) for n, g, m in parts)}
     }}
 }}
 '''
@@ -111,6 +112,7 @@ def write(path, usda):
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 write(OUT, build(0))
 for cm in range(2, 62, 2): write(OUT.replace('oche.usdz', f'oche_{cm}.usdz'), build(cm / 100))
-# na zeď: zeď (z = 0) se přichytí sama, posouvá se jen výška, dokud bílá čára nesedne na podlahu
+# na zeď: Quick Look bere osu Y modelu jako kolmici ze zdi, proto otočení o −90° kolem X (nahoru = Y, od zdi = Z)
+# zeď (z = 0) se přichytí sama, posouvá se jen výška, dokud bílá čára nesedne na podlahu
 write(OUT.replace('oche.usdz', 'oche_zed.usdz'), build(0, 'vertical'))
 print('ok', len(os.listdir(os.path.dirname(OUT))), 'souborů')
