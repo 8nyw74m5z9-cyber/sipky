@@ -40,7 +40,16 @@ export class CameraUnit {
       video: deviceId ? { deviceId: { exact: deviceId }, width: { ideal: 3840 }, height: { ideal: 2160 } }
         : { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } },
     };
-    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    // iPhone mění ID kamer a některé verze odmítnou i velké rozlišení („Invalid constraint“) → zkusit postupně volnější nastavení
+    const tries = [constraints, { audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } },
+      { audio: false, video: { facingMode: 'environment' } }, { audio: false, video: true }];
+    let stream = null, err = null;
+    for (const c of tries) {
+      try { stream = await navigator.mediaDevices.getUserMedia(c); break; }
+      catch (e) { err = e; if (e && e.name === 'NotAllowedError') break; }
+    }
+    if (!stream) throw err;
+    this.fellBack = deviceId && !stream.getVideoTracks().some(t => (t.getSettings ? t.getSettings().deviceId : '') === deviceId);
     const v = document.createElement('video');
     v.setAttribute('playsinline', ''); v.muted = true; v.autoplay = true;
     v.srcObject = stream;

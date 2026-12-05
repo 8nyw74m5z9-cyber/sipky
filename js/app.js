@@ -29,7 +29,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '5. 12. – 36';
+const VERSION = '5. 12. – 37';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -411,6 +411,7 @@ async function ensureCamera() {
     } else {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Prohlížeč nepovoluje kameru (je potřeba https).');
       await cam.startVideo(settings.deviceId);
+      if (cam.fellBack) { settings.deviceId = null; saveSettings(); } // uložená kamera už neexistuje → příště výchozí zadní
       if (settings.zoom) await cam.setZoom(settings.zoom);
       if (cal && cal.sim) cal = null;
     }
