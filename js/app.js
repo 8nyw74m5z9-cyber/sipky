@@ -29,7 +29,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '5. 12. – 42';
+const VERSION = '5. 12. – 43';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -1176,7 +1176,7 @@ async function renderCalib() {
     <h3>Umístění terče a odhodové čáry</h3>
     <a href="ar/oche.usdz#allowsContentScaling=0" class="btn primary">${I.target}<span>Vyznačit čáru a střed terče (AR)</span></a>
     <p class="help">Otevře se rozšířená realita iPhonu (měří LiDARem, ve skutečné velikosti). Nahoře musí být zvolené <b>AR</b>.
-      Nejdřív pomalu přejeď telefonem po podlaze 1–2 m před sebou, dokud iPhone podlahu nenajde – model na ni dosedne a telefon jemně cvakne.
+      Nejdřív namiř na <b>volnou</b> podlahu 1–2 m před sebou (ne na krabici, polštář ani nábytek – iPhone by vzal jejich horní plochu jako podlahu) a pomalu s telefonem přejížděj, dokud podlahu nenajde – model na ni dosedne a telefon jemně cvakne.
       Když čára visí ve vzduchu (třeba v kolenou), podlaha se nechytla: model chyť prstem a přetáhni ho na podlahu, nebo AR zavři a zkus znovu s víc světla.
       Posuň ho a otoč tak, aby <b>bílá čára</b> ležela přesně u paty zdi pod terčem a svislá linka šla po zdi.
       <b>Červený křížek</b> = střed bullu 173 cm nad podlahou (žlutý kruh = obrys terče), <b>zelená čára</b> = odhodová čára, její hrana blíž k terči je 237 cm od čela terče.
