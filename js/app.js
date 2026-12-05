@@ -29,7 +29,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '5. 12. – 44';
+const VERSION = '5. 12. – 45';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -1176,15 +1176,14 @@ async function renderCalib() {
     <div class="row"><button class="btn primary" data-act="calauto">${I.target}<span>Najít terč automaticky</span></button></div>
     ${settings.useCam && cal && !cal.fresh ? `<div class="row"><button class="btn" data-act="chkcheck">${I.eye}<span>Kontrola kamery (3 zkušební šipky)</span></button></div>` : ''}
     <h3>Umístění terče a odhodové čáry</h3>
-    <a href="${arHref()}" id="arlink" class="btn primary">${I.target}<span>Vyznačit čáru a střed terče (AR)</span></a>
-    <p class="help">Otevře se rozšířená realita iPhonu (měří LiDARem, ve skutečné velikosti). Nahoře musí být zvolené <b>AR</b>.
-      Nejdřív namiř na <b>volnou</b> podlahu 1–2 m před sebou (ne na krabici, polštář ani nábytek – iPhone by vzal jejich horní plochu jako podlahu) a pomalu s telefonem přejížděj, dokud podlahu nenajde – model na ni dosedne a telefon jemně cvakne.
-      Když čára visí ve vzduchu (třeba v kolenou), podlaha se nechytla: model chyť prstem a přetáhni ho na podlahu, nebo AR zavři a zkus znovu s víc světla.
-      Když pořád visí, odhadni, o kolik je nad podlahou, nastav to tady a AR otevři znovu – model se o tolik posune dolů:</p>
+    <a href="ar/oche_zed.usdz#allowsContentScaling=0" class="btn primary">${I.target}<span>Vyznačit čáru a střed terče (AR na zeď)</span></a>
+    <p class="help"><b>Doporučeno.</b> Otevře se rozšířená realita iPhonu (LiDAR, skutečná velikost, nahoře zvolené <b>AR</b>). Namiř na zeď, kde bude terč – model se na ni přichytí, takže vzdálenost čáry od zdi sedí sama.
+      Pak ho prstem posouvej po zdi <b>dolů a do strany</b>, až <b>bílá čára</b> leží přesně na patě zdi (spára zeď–podlaha) pod místem pro terč.
+      <b>Červený křížek</b> = střed bullu 173 cm nad podlahou (žlutý kruh = obrys terče), <b>zelená čára</b> na podlaze = odhodová čára, hrana blíž k terči je 237 cm od zdi.
+      Visí-li terč na zdi, je jeho čelo asi o 4 cm blíž – čáru si pak vyznač o 4 cm dál. Prsty model nezvětšíš, měřítko je 1 : 1. Znovu umístit: přepni nahoře na Objekt a zpět na AR.</p>
+    <a href="${arHref()}" id="arlink" class="btn">${I.target}<span>Totéž položené na podlahu</span></a>
+    <p class="help">Na podlahu: namiř na volnou podlahu, model dosedne; pak ho dotáhni bílou čarou k patě zdi. Když iPhone vezme za podlahu vyšší plochu a čára visí, nastav o kolik a otevři znovu:</p>
     <div class="opt"><span>Čára nad podlahou o</span><div class="row" style="margin:0;align-items:center;flex-wrap:nowrap"><button class="btn small" data-act="ardrop" data-d="-10">−10</button><button class="btn small" data-act="ardrop" data-d="-2">−2</button><b id="ardropv" style="min-width:58px;text-align:center">${settings.arDrop || 0} cm</b><button class="btn small" data-act="ardrop" data-d="2">+2</button><button class="btn small" data-act="ardrop" data-d="10">+10</button></div></div>
-    <p class="help">Model posuň a otoč tak, aby <b>bílá čára</b> ležela přesně u paty zdi pod terčem a svislá linka šla po zdi.
-      <b>Červený křížek</b> = střed bullu 173 cm nad podlahou (žlutý kruh = obrys terče), <b>zelená čára</b> = odhodová čára, její hrana blíž k terči je 237 cm od čela terče.
-      Prsty model nezvětšíš – měřítko zůstává 1 : 1.</p>
     <p class="help">Vytáhni šipky a ťukni na <b>Najít terč automaticky</b>. Žlutá síť musí sedět na dráty terče a číslo <b>20</b> být u dvacítky – když je jinde, otoč síť šipkami. Jde to i ručně: přetáhni 5 bodů (průsečíky <b>vnějšího drátu double</b> s dráty <b>20|1, 6|10, 3|19, 11|14</b> a <b>střed bullu</b>) a ulož.</p>
     <div class="row"><button class="btn small" data-act="calrot" data-d="-36">↺ Otočit</button><button class="btn small" data-act="calrot" data-d="36">Otočit ↻</button></div>
     <div class="row"><button class="btn" data-act="calsave">Uložit kalibraci</button><button class="btn" data-act="calreset">Výchozí body</button><button class="btn" data-act="calempty">Terč je prázdný</button></div>

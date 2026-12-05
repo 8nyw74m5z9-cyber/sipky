@@ -68,7 +68,7 @@ parts = [
 ]
 mats = {'White': (1, 1, 1), 'Grey': (0.75, 0.75, 0.75), 'Green': (0.2, 1, 0.35), 'Red': (1, 0.15, 0.1), 'Yellow': (1, 0.85, 0.1)}
 
-def build(drop):
+def build(drop, align='horizontal'):
   return f'''#usda 1.0
 (
     defaultPrim = "Root"
@@ -82,7 +82,7 @@ def Xform "Root" (
 )
 {{
     token preliminary:anchoring:type = "plane"
-    token preliminary:planeAnchoring:alignment = "horizontal"
+    token preliminary:planeAnchoring:alignment = "{align}"
 
     def Scope "Mat"
     {{{''.join(material(k, v) for k, v in mats.items())}
@@ -111,4 +111,6 @@ def write(path, usda):
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 write(OUT, build(0))
 for cm in range(2, 62, 2): write(OUT.replace('oche.usdz', f'oche_{cm}.usdz'), build(cm / 100))
+# na zeď: zeď (z = 0) se přichytí sama, posouvá se jen výška, dokud bílá čára nesedne na podlahu
+write(OUT.replace('oche.usdz', 'oche_zed.usdz'), build(0, 'vertical'))
 print('ok', len(os.listdir(os.path.dirname(OUT))), 'souborů')
