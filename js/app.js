@@ -29,7 +29,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '5. 12. – 37';
+const VERSION = '5. 12. – 38';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -1192,7 +1192,11 @@ async function renderCalib() {
     msg.style.display = 'none';
     if (cal && !cal.fresh && !cam.running) cam.start(10);
     updateSources();
-  } catch (e) { msg.textContent = 'Kamera nejde spustit: ' + e.message; return; }
+  } catch (e) {
+    // klepnutí na tlačítko = gesto uživatele, iPhone pak spolehlivěji ukáže dotaz na povolení kamery
+    msg.innerHTML = `<div style="display:grid;gap:12px;justify-items:center;padding:0 16px">${esc(camErrText(e))}<small style="opacity:.6">${esc((e && e.name || '') + ' ' + (e && e.message || ''))}</small><button class="btn primary small" data-act="camretry">Spustit kameru</button></div>`;
+    return;
+  }
   devices = await listCameras();
   const sel = document.getElementById('camsel');
   if (sel) {
@@ -2328,6 +2332,7 @@ const actions = {
     go('calib');
   },
   linkclose: () => { if (link) link.close(); link = null; coaches.clear(); for (const k of Object.keys(remotes)) delete remotes[k]; updateSources(); linkStatus = ''; render(); },
+  camretry: () => { if (cam) cam.stopVideo(); renderCalib(); },
   leavecam: () => { if (link) link.close(); link = null; role = 'main'; linkStatus = ''; go('home'); },
 };
 
