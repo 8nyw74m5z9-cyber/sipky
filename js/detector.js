@@ -190,7 +190,8 @@ export class Detector {
           // vytaženo je jen tehdy, když proti prázdnému terči nezůstal žádný souvislý kus velikosti šipky
           ev = { type: ed / this.roi.length < 0.012 && this.biggestBlob(tmp) < this.minArea ? 'takeout' : 'change', removal: true };
         }
-      } else if (total < 0.15 * this.boardPix && sig[0].length >= 0.45 * total) {
+      } else if (hadMotion && total < 0.15 * this.boardPix && sig[0].length >= 0.45 * total) {
+        // šipka jen po pohybu: bez pohybu jde o pomalou změnu světla/expozice, ta se jen tiše vezme jako nový stav
         // šipka se může rozpadnout (tmavý dřík na tmavém poli) – přidat kusy ležící na stejné přímce
         const small = comps.filter(c => c.length >= Math.max(6, this.minArea / 5));
         ev = this.dartFrom(this.collinear(small, sig[0]), px);
@@ -259,6 +260,9 @@ export class Detector {
     let sxx = 0, sxy = 0, syy = 0;
     for (const k of pix) { const x = k % cw - mx, y = ((k / cw) | 0) - my; sxx += x * x; sxy += x * y; syy += y * y; }
     const th = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+    // velká kulatá skvrna (ruka, stín, odlesk) není šipka – šipka je z boku protáhlá
+    const tr = sxx + syy, dt = Math.sqrt(Math.max(0, (sxx - syy) ** 2 + 4 * sxy * sxy)), l1 = (tr + dt) / 2, l2 = Math.max(1e-6, (tr - dt) / 2);
+    if (pix.length > 4 * this.minArea && Math.sqrt(l1 / l2) < 1.8) return { type: 'change' };
     const ux = Math.cos(th), uy = Math.sin(th);
     let tmin = Infinity, tmax = -Infinity;
     const ts = new Float32Array(pix.length);

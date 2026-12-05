@@ -29,7 +29,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '5. 12. – 39';
+const VERSION = '5. 12. – 40';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -1258,7 +1258,6 @@ function updateCalibStatus() {
   if (cam && cam.ready && cam.running) parts.push(`Detekce běží (${cam.fps} sn/s)`);
   else if (cal && cal.fresh) parts.push('Nastav body a ulož kalibraci');
   if (cam && cam.srcW && settings.source === 'camera') parts.push(`${esc(cam.label || 'kamera')} ${cam.srcW}×${cam.srcH}`);
-  if (cam && cam.camInfo && cal && !cal.fresh) parts.push(`~${Math.round(Math.hypot(...cam.camInfo.C) / 10)} cm od terče`);
   if (lastCamText) parts.push(`poslední: <b>${esc(lastCamText)}</b>`);
   el.innerHTML = parts.join(' · ');
   const ri = document.querySelector('.rinfo'); if (ri) ri.textContent = remoteInfo;
