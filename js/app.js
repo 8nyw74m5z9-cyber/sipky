@@ -29,7 +29,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '5. 12. – 41';
+const VERSION = '5. 12. – 42';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -1174,8 +1174,10 @@ async function renderCalib() {
     <div class="row"><button class="btn primary" data-act="calauto">${I.target}<span>Najít terč automaticky</span></button></div>
     ${settings.useCam && cal && !cal.fresh ? `<div class="row"><button class="btn" data-act="chkcheck">${I.eye}<span>Kontrola kamery (3 zkušební šipky)</span></button></div>` : ''}
     <h3>Umístění terče a odhodové čáry</h3>
-    <a rel="ar" href="ar/oche.usdz#allowsContentScaling=0" class="arlink"><img src="ar/ar-btn.png" alt="Vyznačit čáru a střed terče (AR)"></a>
-    <p class="help">Otevře se rozšířená realita iPhonu (na 16 Pro měří LiDARem, ve skutečné velikosti). Namiř na podlahu u zdi, model se na ni položí.
+    <a href="ar/oche.usdz#allowsContentScaling=0" class="btn primary">${I.target}<span>Vyznačit čáru a střed terče (AR)</span></a>
+    <p class="help">Otevře se rozšířená realita iPhonu (měří LiDARem, ve skutečné velikosti). Nahoře musí být zvolené <b>AR</b>.
+      Nejdřív pomalu přejeď telefonem po podlaze 1–2 m před sebou, dokud iPhone podlahu nenajde – model na ni dosedne a telefon jemně cvakne.
+      Když čára visí ve vzduchu (třeba v kolenou), podlaha se nechytla: model chyť prstem a přetáhni ho na podlahu, nebo AR zavři a zkus znovu s víc světla.
       Posuň ho a otoč tak, aby <b>bílá čára</b> ležela přesně u paty zdi pod terčem a svislá linka šla po zdi.
       <b>Červený křížek</b> = střed bullu 173 cm nad podlahou (žlutý kruh = obrys terče), <b>zelená čára</b> = odhodová čára, její hrana blíž k terči je 237 cm od čela terče.
       Prsty model nezvětšíš – měřítko zůstává 1 : 1.</p>
