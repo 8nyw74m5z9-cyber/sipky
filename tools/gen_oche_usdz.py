@@ -114,5 +114,6 @@ write(OUT, build(0))
 for cm in range(2, 62, 2): write(OUT.replace('oche.usdz', f'oche_{cm}.usdz'), build(cm / 100))
 # na zeď: Quick Look bere osu Y modelu jako kolmici ze zdi, proto otočení o −90° kolem X (nahoru = Y, od zdi = Z)
 # zeď (z = 0) se přichytí sama, posouvá se jen výška, dokud bílá čára nesedne na podlahu
-write(OUT.replace('oche.usdz', 'oche_zed.usdz'), build(0, 'vertical'))
+# počátek (kotva) je v křížku: chyba náklonu zdi se pak projeví dole u podlahy, ne na křížku (méně „plave“ při chůzi)
+write(OUT.replace('oche.usdz', 'oche_zed.usdz'), build(BULL_H, 'vertical'))
 print('ok', len(os.listdir(os.path.dirname(OUT))), 'souborů')

@@ -29,7 +29,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '5. 12. – 47';
+const VERSION = '6. 12. – 48';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -1176,11 +1176,11 @@ async function renderCalib() {
     <div class="row"><button class="btn primary" data-act="calauto">${I.target}<span>Najít terč automaticky</span></button></div>
     ${settings.useCam && cal && !cal.fresh ? `<div class="row"><button class="btn" data-act="chkcheck">${I.eye}<span>Kontrola kamery (3 zkušební šipky)</span></button></div>` : ''}
     <h3>Umístění terče a odhodové čáry</h3>
-    <a href="ar/oche_zed.usdz?v=46#allowsContentScaling=0" class="btn primary">${I.target}<span>Vyznačit čáru a střed terče (AR na zeď)</span></a>
-    <p class="help"><b>Doporučeno.</b> Otevře se rozšířená realita iPhonu (LiDAR, skutečná velikost, nahoře zvolené <b>AR</b>). Namiř na zeď, kde bude terč – model se na ni přichytí, takže vzdálenost čáry od zdi sedí sama.
+    <a href="ar/oche_zed.usdz?v=48#allowsContentScaling=0" class="btn primary">${I.target}<span>Vyznačit čáru a střed terče (AR na zeď)</span></a>
+    <p class="help"><b>Doporučeno.</b> Otevře se rozšířená realita iPhonu (LiDAR, skutečná velikost, nahoře zvolené <b>AR</b>). Namiř na zeď <b>tam, kde bude střed terče</b> – model se na ni přichytí křížkem napřed, takže vzdálenost čáry od zdi sedí sama.
       Pak ho prstem posouvej po zdi <b>dolů a do strany</b>, až <b>bílá čára</b> leží přesně na patě zdi (spára zeď–podlaha) pod místem pro terč.
       <b>Červený křížek</b> = střed bullu 173 cm nad podlahou (žlutý kruh = obrys terče), <b>zelená čára</b> na podlaze = odhodová čára, hrana blíž k terči je 237 cm od zdi.
-      Visí-li terč na zdi, je jeho čelo asi o 4 cm blíž – čáru si pak vyznač o 4 cm dál. Když se křížek při chůzi posouvá, iPhone má zeď o pár cm vedle: nejdřív pomalu přejeď telefonem po zdi, a místo si označ, až se díváš na křížek <b>kolmo zepředu</b> asi z 1 m. Prsty model nezvětšíš, měřítko je 1 : 1. Znovu umístit: přepni nahoře na Objekt a zpět na AR.</p>
+      Visí-li terč na zdi, je jeho čelo asi o 4 cm blíž – čáru si pak vyznač o 4 cm dál. Křížek se při chůzi trochu posouvá, protože iPhone zná rovinu zdi jen na pár cm přesně (AR v prohlížeči nedovolí víc). Proto: nejdřív pomalu přejeď telefonem po celé zdi, pak bílou čáru dorovnej k podlaze a místo si označ, až stojíš <b>kolmo před křížkem</b> asi 1 m od zdi. Pro jistotu zkontroluj metrem. Prsty model nezvětšíš, měřítko je 1 : 1. Znovu umístit: přepni nahoře na Objekt a zpět na AR.</p>
     <a href="${arHref()}" id="arlink" class="btn">${I.target}<span>Totéž položené na podlahu</span></a>
     <p class="help">Na podlahu: namiř na volnou podlahu, model dosedne; pak ho dotáhni bílou čarou k patě zdi. Když iPhone vezme za podlahu vyšší plochu a čára visí, nastav o kolik a otevři znovu:</p>
     <div class="opt"><span>Čára nad podlahou o</span><div class="row" style="margin:0;align-items:center;flex-wrap:nowrap"><button class="btn small" data-act="ardrop" data-d="-10">−10</button><button class="btn small" data-act="ardrop" data-d="-2">−2</button><b id="ardropv" style="min-width:58px;text-align:center">${settings.arDrop || 0} cm</b><button class="btn small" data-act="ardrop" data-d="2">+2</button><button class="btn small" data-act="ardrop" data-d="10">+10</button></div></div>
