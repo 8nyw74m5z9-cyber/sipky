@@ -29,7 +29,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '4. 12. – 35';
+const VERSION = '5. 12. – 36';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -430,7 +430,7 @@ function camErrText(e) {
   if (n === 'NotAllowedError' || /not allowed|denied|permission/i.test(m)) return 'Kamera nemá povolení. Zavři aplikaci, otevři ji znovu a kameru povol – případně v Nastavení iPhonu → Safari → Kamera.';
   if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'Kameru se nepodařilo najít. Zkus v Kamera a kalibrace vybrat jinou.';
   if (n === 'NotReadableError' || n === 'AbortError') return 'Kameru teď používá jiná aplikace. Zavři ji a zkus to znovu.';
-  return 'Kamera se nespustila. Zkus aplikaci zavřít a znovu otevřít.';
+  return 'Kamera se nespustila (' + (n || 'chyba') + (m ? ': ' + m.slice(0, 80) : '') + '). Zkus aplikaci zavřít a znovu otevřít.';
 }
 async function startDetection() {
   try {
@@ -2378,10 +2378,9 @@ if (IOS_HAP) new MutationObserver(() => addHapLayers(document.body)).observe(doc
 let tch = null;
 document.addEventListener('touchstart', e => { const t = e.touches[0]; tch = t && e.touches.length === 1 ? { x: t.clientX, y: t.clientY, moved: false, edge: t.clientX < 14 || t.clientX > innerWidth - 14, at: Date.now() } : null; }, { capture: true, passive: true });
 document.addEventListener('touchmove', e => { const t = e.touches[0]; if (tch && t && Math.hypot(t.clientX - tch.x, t.clientY - tch.y) > 10) tch.moved = true; }, { capture: true, passive: true });
-window.addEventListener('scroll', () => { if (tch) tch.moved = true; }, { capture: true, passive: true });
 document.addEventListener('click', e => {
   if (!tch || Date.now() - tch.at > 1500) return;
-  const bad = tch.moved || (tch.edge && !e.target.closest('svg, .hapboard'));
+  const bad = tch.moved || (tch.edge && !e.target.closest('svg, .hapboard, .btn.primary, .btn.big'));
   if (bad) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
 // cvaknutí na každé tlačítko, čip, přepínač i klepnutí do terče (ještě před akcí, dokud trvá dotyk)
