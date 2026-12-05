@@ -170,17 +170,18 @@ const clsAt = (cls, W, H, x, y) => {
 
 // hrubá homografie: v narovnaném obraze (elipsa -> kružnice) najde natočení vzoru výsečí hlasováním,
 // pak u každého drátu mezi výsečemi dohledá přesný přechod barev (šipky a odlesky jen ubydou body)
-function coarseH(cls, W, H, e) {
+// f = poměr: 1 když nalezený okraj je vnější okraj double, 170/107 když to byl ve skutečnosti okraj treble
+function coarseH(cls, W, H, e, f = 1) {
   const ringLab = (deg, ks) => {
     const v = [0, 0, 0];
-    for (const k of ks) { const [u, w] = e.toImg(deg, k); v[clsAt(cls, W, H, u, w)]++; }
+    for (const k of ks) { const [u, w] = e.toImg(deg, k * f); v[clsAt(cls, W, H, u, w)]++; }
     return v[RED] >= 2 ? RED : v[GREEN] >= 2 ? GREEN : 0;
   };
   const DBL = [0.955, 0.965, 0.975, 0.985], TRE = [0.592, 0.602, 0.612, 0.622];
   const N = 720, samples = [];
   for (let i = 0; i < N; i++) {
     const deg = i / N * 360;
-    const l = ringLab(deg, DBL); if (l) samples.push([deg, l]);
+    for (const ks of [DBL, TRE]) { const l = ringLab(deg, ks); if (l) samples.push([deg, l]); } // oba prstence: double může být zčásti tmavý
   }
   if (samples.length < N * 0.3) return { err: 'málo barevných polí na prstencích' };
   // natočení vzoru: červená výseč (sudý index) na úhlu deg - phi
@@ -197,7 +198,7 @@ function coarseH(cls, W, H, e) {
   // která červená výseč je 20: ta, která v obraze míří nejvíc nahoru
   let off = phi, tilt = Infinity;
   for (let m = 0; m < 10; m++) {
-    const o = phi + 36 * m, [u, w] = e.toImg(o, 0.8);
+    const o = phi + 36 * m, [u, w] = e.toImg(o, 0.8 * f);
     let a = Math.atan2(u - e.cx, -(w - e.cy)) * 180 / Math.PI;
     a = Math.abs(((a + 540) % 360) - 180);
     if (a < tilt) { tilt = a; off = o; }
@@ -214,7 +215,7 @@ function coarseH(cls, W, H, e) {
     if (lastL == null || firstR - lastL > 4) continue;
     drift = (lastL + firstR) / 2 - b0 - off;
     const kk = ks[1] + 0.015;
-    src.push(pointAt(rb, b0)); dst.push(e.toImg((lastL + firstR) / 2, kk));
+    src.push(pointAt(rb, b0)); dst.push(e.toImg((lastL + firstR) / 2, kk * f));
   }
   if (src.length < 8) return { err: `našel jsem jen ${src.length} drátů mezi výsečemi` };
   return { H: solveH(src, dst), tilt };
@@ -260,16 +261,19 @@ function refineH(Hb, cls, W, H) {
 function verify(Hb, cls, lum, W, H) {
   let ok = 0, n = 0;
   const at = (r, a) => { const [u, v] = apply(Hb, ...pointAt(r, a)); return [Math.round(u), Math.round(v)]; };
+  const ring = { 166: 0, 103: 0 };
   for (let k = 0; k < 20; k++) for (const rm of [166, 103]) {
     n++; const [u, v] = at(rm, k * 18);
-    if (clsAt(cls, W, H, u, v) === (k % 2 ? GREEN : RED)) ok++;
+    if (clsAt(cls, W, H, u, v) === (k % 2 ? GREEN : RED)) { ok++; ring[rm]++; }
   }
+  // oba prstence musí sedět: když síť dá double na treble, vnitřní kontroly padnou do jednoduchých polí
+  const pen = Math.min(ring[166], ring[103]) < 6 ? 0.7 : 1;
   const lm = (r, a) => { const [u, v] = at(r, a); return u < 0 || v < 0 || u >= W || v >= H ? 0 : lum[v * W + u]; };
   for (let k = 0; k < 20; k += 2) for (const rm of [60, 135]) {
     n++; if (lm(rm, k * 18) < lm(rm, (k + 1) * 18)) ok++;
   }
   n++; { const [u, v] = apply(Hb, 0, 0); if (clsAt(cls, W, H, u, v)) ok++; }
-  return ok / n;
+  return ok / n * pen;
 }
 
 // imageData: { data, width, height }. Vrací { ok, pts (normované jako cal.pts), score, msg }.
@@ -301,22 +305,32 @@ function tryBlob(blob, cls, lum, W, H) {
   let fail = null;
   const centers = [[(blob.x0 + blob.x1) / 2, (blob.y0 + blob.y1) / 2]];
   if (n) centers.push([sx / n, sy / n]);
-  for (const [cx, cy] of centers) {
-    const prior0 = th => { const s = Math.sin(th), c = Math.cos(th); return 1 / Math.sqrt((s / ax) ** 2 + (c / ay) ** 2); };
-    let e = robustEllipse(outerEdge(cls, W, H, cx, cy, prior0, 0.25), cx, cy);
-    if (e) e = robustEllipse(outerEdge(cls, W, H, e.cx, e.cy, e.rho, 0.06), e.cx, e.cy) || e;
-    if (!e) { fail = fail || { ok: false, msg: 'Nenašel jsem okraj terče – zkus víc světla nebo vytáhni šipky.' }; continue; }
-    const c = coarseH(cls, W, H, e);
-    if (!c.H) { fail = { ok: false, msg: `Nesedí výseče (${c.err}). Zkus víc světla nebo vytáhni šipky.` }; continue; }
-    let Hb = c.H;
-    for (let i = 0; i < 4; i++) { const Hn = refineH(Hb, cls, W, H); if (!Hn) break; Hb = Hn; }
-    const score = verify(Hb, cls, lum, W, H);
-    const pts = CAL_POINTS.map(p => { const [u, v] = apply(Hb, ...p.b); return [u / W, v / H]; });
-    if (score < 0.72 || pts.some(([x, y]) => !(x > -0.2 && x < 1.2 && y > -0.2 && y < 1.2))) {
-      fail = { ok: false, pts, score, msg: 'Terč jsem našel jen nejistě – zkontroluj body ručně.' }; continue;
+  // okraj se hledá dvakrát: jako vnější okraj double (obrys barevného shluku) a jako okraj treble (0,63 obrysu),
+  // protože tmavý, ušpiněný nebo zčásti neviditelný double jinak svede síť na treble; nalezený okraj se pak zkusí
+  // vyložit jako double (f = 1) i jako treble (f = 170/107) a vyhraje varianta, na kterou nejlíp sedí oba prstence
+  let best = null;
+  for (const sc of [1, 107 / 170]) {
+    for (const [cx, cy] of centers) {
+      const prior0 = th => { const s = Math.sin(th), c = Math.cos(th); return sc / Math.sqrt((s / ax) ** 2 + (c / ay) ** 2); };
+      let e = robustEllipse(outerEdge(cls, W, H, cx, cy, prior0, 0.25), cx, cy);
+      if (e) e = robustEllipse(outerEdge(cls, W, H, e.cx, e.cy, e.rho, 0.06), e.cx, e.cy) || e;
+      if (!e) { fail = fail || { ok: false, msg: 'Nenašel jsem okraj terče – zkus víc světla nebo vytáhni šipky.' }; continue; }
+      for (const f of [1, 170 / 107]) {
+        const c = coarseH(cls, W, H, e, f);
+        if (!c.H) { if (!best) fail = { ok: false, msg: `Nesedí výseče (${c.err}). Zkus víc světla nebo vytáhni šipky.` }; continue; }
+        let Hb = c.H;
+        for (let i = 0; i < 4; i++) { const Hn = refineH(Hb, cls, W, H); if (!Hn) break; Hb = Hn; }
+        const score = verify(Hb, cls, lum, W, H);
+        const pts = CAL_POINTS.map(p => { const [u, v] = apply(Hb, ...p.b); return [u / W, v / H]; });
+        if (pts.some(([x, y]) => !(x > -0.2 && x < 1.2 && y > -0.2 && y < 1.2))) continue;
+        if (!best || score > best.score) best = { pts, score, tilt: c.tilt };
+      }
+      if (best && best.score > 0.95) break;
     }
-    return { ok: true, pts, score, tilt: c.tilt, msg: 'Terč nalezen' };
+    if (best && best.score > 0.95) break;
   }
+  if (best && best.score >= 0.72) return { ok: true, pts: best.pts, score: best.score, tilt: best.tilt, msg: 'Terč nalezen' };
+  if (best) return { ok: false, pts: best.pts, score: best.score, msg: 'Terč jsem našel jen nejistě – zkontroluj body ručně.' };
   return fail;
 }
 
