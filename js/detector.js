@@ -124,7 +124,7 @@ export class Detector {
     this.motion = moving;
     if (this.wantEmpty) {
       this.wantEmpty = false;
-      this.ref.set(px); this.empty.set(px); this.refMean = this.emptyMean = m;
+      this.ref.set(px); this.empty.set(px); this.refMean = this.emptyMean = m; this.nonEmpty = false;
       return null;
     }
     // klidný snímek bez posunu: naučit se, které pixely blikají samy (dírkovaná textura, aliasing) – mají pak vyšší práh
@@ -177,12 +177,12 @@ export class Detector {
     return best;
   }
 
-  diffMask(px, base, baseMean, m, T, out) {
+  diffMask(px, base, baseMean, m, T, out, forceR = 0) {
     const o0 = m[0] - baseMean[0], o1 = m[1] - baseMean[1], o2 = m[2] - baseMean[2];
     out.fill(0);
     const [sx, sy] = this.shiftR ? this.estShift(px, base, o0, o1, o2) : [0, 0];
     // po posunu obrazu (dotyk telefonu, stabilizace) tolerance ±1 px, jinak přesně (tenký dřík šipky)
-    const roi = this.roi, R = (sx || sy) ? Math.max(1, this.maskR) : this.maskR;
+    const roi = this.roi, R = Math.max(forceR, (sx || sy) ? Math.max(1, this.maskR) : this.maskR);
     this.sh = [sx, sy];
     let cnt = 0;
     for (let k = 0; k < roi.length; k++) {
@@ -242,7 +242,13 @@ export class Detector {
     const sig = comps.filter(c => c.length >= this.minArea).sort((a, b) => b.length - a.length);
     const total = sig.reduce((s, c) => s + c.length, 0);
     let ev = null;
-    if (sig.length) {
+    // vytažení napřímo: po pohybu terč zase vypadá jako prázdný (s tolerancí posunu a blikání textury) → vytaženo,
+    // i když se změna proti minulému snímku nepodobá prázdnému terči pixel po pixelu (stará cesta níž to na dírkovaném terči nepoznala)
+    if (hadMotion && this.nonEmpty && sig.length) {
+      const sh0 = this.sh, ed = this.diffMask(px, this.empty, this.emptyMean, m, T, tmp, 1); this.sh = sh0;
+      if (ed / this.roi.length < 0.015 && this.biggestBlob(tmp) < 2 * this.minArea) ev = { type: 'takeout', removal: true };
+    }
+    if (!ev && sig.length) {
       // vytažení? změněné pixely teď odpovídají prázdnému terči
       const e = this.empty, em = this.emptyMean;
       const o0 = m[0] - em[0], o1 = m[1] - em[1], o2 = m[2] - em[2];
@@ -270,7 +276,8 @@ export class Detector {
       }
     }
     this.ref.set(px); this.refMean = m;
-    if (ev && ev.type === 'takeout') { this.empty.set(px); this.emptyMean = m; }
+    if (ev && ev.type === 'takeout') { this.empty.set(px); this.emptyMean = m; this.nonEmpty = false; }
+    else if (ev && (ev.type === 'dart' || ev.type === 'change')) this.nonEmpty = true;
     const why = ev ? ev.type + (ev.why ? ':' + ev.why : '') : !sig.length ? 'žádná změna nad prahem' : !hadMotion ? 'bez pohybu' : total >= 0.15 * this.boardPix ? 'změna moc velká' : sig[0].length < 0.45 * total ? 'změna roztříštěná' : 'malá změna';
     this.lastDebug = { comps: sig.length, total, ev, why, big: sig.slice(0, 5).map(c => c.length) };
     if (ev) this.lastEv = ev;
