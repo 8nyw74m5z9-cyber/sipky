@@ -33,7 +33,9 @@ window.replay = async (data, opts = {}) => {
     const d = scoreAt(...ev.tip), lab = dartLabel(d), err = Math.hypot(ev.tip[0] - truth[0], ev.tip[1] - truth[1]);
     res.err.push(err); if (lab === tl) res.hit++;
     const t = scoreAt(...truth); if (d.seg === t.seg) res.seg++;
-    res.rows.push(`${s.id} ${tl}: ${lab} chyba ${err.toFixed(1)} mm${lab === tl ? '' : '  ✗'}`);
+    const ex = truth[0] - ev.tip[0], ey = truth[1] - ev.tip[1], ax = ev.axis || [0, 0], al = -(ex * ax[0] + ey * ax[1]), pe = -ex * ax[1] + ey * ax[0];
+    (res.al = res.al || []).push(al);
+    res.rows.push(`${s.id} ${tl}: ${lab} chyba ${err.toFixed(1)} mm (k hrotu ${al.toFixed(0)}, kolmo ${pe.toFixed(0)}, délka ${(ev.len||0).toFixed(0)})${lab === tl ? '' : '  ✗'}`);
   }
   const med = a => { const x = [...a].sort((p, q) => p - q); return x.length ? x[x.length >> 1].toFixed(1) : '-'; };
   res.summary = `šipky ${res.n}: přesně ${res.hit} (${Math.round(res.hit / (res.n || 1) * 100)} %), správná výseč ${res.seg}, nepoznané ${res.miss}, medián chyby ${med(res.err)} mm · vytažení ${res.to}/${res.toN}`;

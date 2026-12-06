@@ -30,7 +30,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '6. 12. – 64';
+const VERSION = '6. 12. – 65';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -421,7 +421,8 @@ async function ensureCamera() {
       lastBurst = { ...b, t: Date.now() };
       // zkušební sada: v Kontrole kamery se ukládá každý hod se skutečnou polohou (viz truthLog), tady jen vytažení
       if (screen === 'check' && chk) {
-        if (chk.darts.length >= 3 && (chk.toLogged || 0) < 2 && dbgOn()) {
+        // jen výrazný pohyb (ruka u terče), drobné pohyby při příchodu k terči nejsou vytažení
+        if (chk.darts.length >= 3 && (chk.toLogged || 0) < 2 && dbgOn() && b.info && b.info.frames >= 4 && b.info.peak >= 5 * b.info.motionMin) {
           chk.toLogged = (chk.toLogged || 0) + 1;
           logSample(cam, { kind: 'truth', expect: 'takeout', ev: b.ev ? b.ev.type : null, ...truthMeta(), ...b.info }, b.before, b.after);
           if (b.ev && b.ev.type === 'takeout') chk.toLogged = 9;

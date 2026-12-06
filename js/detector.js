@@ -352,7 +352,10 @@ export class Detector {
       const wide = len >= 14 && Math.max(wA, wB) >= 1.8 * Math.max(1, Math.min(wA, wB));
       // poloha kamery rozhoduje, jen když je jistá a konce jsou od ní znatelně různě daleko; jinak šířka
       const footSure = this.foot && Math.abs(dA - dB) > 25;
-      const tipIsA = footSure ? dA <= dB : wide ? wA < wB : dA <= dB;
+      let tipIsA = footSure ? dA <= dB : wide ? wA < wB : dA <= dB;
+      // pojistka (z v57): vyšel-li „hrot“ za okrajem terče a druhý konec je uvnitř, je šipka obráceně (letka trčí přes okraj)
+      const rA = Math.hypot(bA[0], bA[1]), rB = Math.hypot(bB[0], bB[1]), rT = tipIsA ? rA : rB, rF = tipIsA ? rB : rA;
+      if (rT > 172 && rF < rT - 15) tipIsA = !tipIsA;
       this.lastTipCue = { footSure, wide, wA, wB, dA: Math.round(dA), dB: Math.round(dB) };
       if (tipIsA) { tipImg = A; flImg = B; dir = [-ux, -uy]; } else { tipImg = B; flImg = A; dir = [ux, uy]; }
       // dohledat tenký hrot nižším prahem
