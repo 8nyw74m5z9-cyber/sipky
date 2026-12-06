@@ -29,7 +29,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '6. 12. – 52';
+const VERSION = '6. 12. – 53';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -833,11 +833,44 @@ function renderCheck() {
   app.innerHTML = h;
   chkLive(); if (!chkLiveT) chkLiveT = setInterval(chkLive, 400);
   const svg = document.getElementById('chkboard');
-  if (svg) svg.addEventListener('click', ev => {
-    const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
-    const q = pt.matrixTransform(svg.getScreenCTM().inverse());
-    if (Math.hypot(q.x, q.y) <= 228) chkTap(q.x, q.y);
+  if (svg) boardLoupe(svg, chkTap, () => chk && chk.fixing != null);
+}
+
+// lupa nad prstem: při dotyku na terč ukáže zvětšené okolí s křížkem a polem; šipka se zapíše až po zvednutí prstu,
+// takže jde prstem doladit přesné místo (tah mimo terč = zrušit)
+function boardLoupe(svg, pick, active) {
+  const wrap = svg.parentElement; if (!wrap) return;
+  const R = 26, SZ = 140;
+  let lp = null, last = null, id = null;
+  const toBoard = (cx, cy) => { const pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy; return pt.matrixTransform(svg.getScreenCTM().inverse()); };
+  const show = (cx, cy) => {
+    const q = toBoard(cx, cy); last = q;
+    if (!lp) {
+      lp = document.createElement('div'); lp.className = 'loupe';
+      lp.innerHTML = `<svg class="lsv" viewBox="0 0 10 10">${svg.innerHTML}</svg><i class="lh"></i><i class="lv"></i><b class="ll"></b>`;
+      document.body.appendChild(lp);
+    }
+    lp.querySelector('.lsv').setAttribute('viewBox', `${q.x - R} ${q.y - R} ${2 * R} ${2 * R}`);
+    const inB = Math.hypot(q.x, q.y) <= 228;
+    lp.querySelector('.ll').textContent = inB ? dartLabel(makeDart(q.x, q.y)) : 'mimo – pustit = zrušit';
+    const top = cy - SZ - 70 < 8 ? cy + 60 : cy - SZ - 70;
+    Object.assign(lp.style, { left: Math.max(8, Math.min(innerWidth - SZ - 8, cx - SZ / 2)) + 'px', top: top + 'px' });
+  };
+  const end = () => { if (lp) lp.remove(); lp = null; id = null; };
+  if (!active || active()) wrap.style.touchAction = 'none';
+  wrap.addEventListener('pointerdown', ev => {
+    if (active && !active()) return;
+    if (!ev.isPrimary || (ev.target !== svg && !svg.contains(ev.target) && !ev.target.classList.contains('hapboard'))) return;
+    id = ev.pointerId; try { wrap.setPointerCapture(id); } catch { }
+    show(ev.clientX, ev.clientY);
   });
+  wrap.addEventListener('pointermove', ev => { if (ev.pointerId === id) show(ev.clientX, ev.clientY); });
+  wrap.addEventListener('pointerup', ev => {
+    if (ev.pointerId !== id) return;
+    show(ev.clientX, ev.clientY); const q = last; end();
+    if (q && Math.hypot(q.x, q.y) <= 228) pick(q.x, q.y);
+  });
+  wrap.addEventListener('pointercancel', end);
 }
 
 // ---------- sezóna: tabulka za měsíc / rok, vzájemná bilance, rekordy ----------
@@ -1160,12 +1193,7 @@ function renderGame() {
       </div>
     </div>${overlay}</div>`;
   const svg = document.getElementById('gboard');
-  if (svg) svg.addEventListener('click', ev => {
-    const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
-    const q = pt.matrixTransform(svg.getScreenCTM().inverse());
-    if (Math.hypot(q.x, q.y) > 228) return;
-    input(makeDart(q.x, q.y, 'manual'));
-  });
+  if (svg) boardLoupe(svg, (x, y) => input(makeDart(x, y, 'manual')));
   if (showPreview) attachPreview();
   tvSend();
   botTick(); hlRun(); vcRun();
@@ -2420,8 +2448,7 @@ function addHapLayers(root) {
     i.addEventListener('touchstart', ev => { const t = ev.touches[0]; if (t) { px = t.clientX; py = t.clientY; } }, { passive: true });
     i.addEventListener('click', ev => {
       ev.stopPropagation(); i.checked = false;
-      const x = px != null ? px : ev.clientX, y = py != null ? py : ev.clientY; px = py = null;
-      svg.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: y, bubbles: false }));
+      px = py = null; // zápis šipky řeší lupa (boardLoupe) při zvednutí prstu
     });
     wrap.appendChild(i); place(); requestAnimationFrame(place);
   }
