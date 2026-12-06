@@ -30,7 +30,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '6. 12. – 61';
+const VERSION = '6. 12. – 62';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -498,14 +498,16 @@ function reCalibrate(dartsIn) {
   if (!cam || !cam.source || !cal || cal.fresh || cal.sim) return null;
   // se šipkami v terči jen sledování posunu (barevné hledání by šipky mohly zmást)
   let a = null; if (!dartsIn) try { a = autoCalibrateSource(cam.source); } catch { a = null; }
-  if (a && a.ok) { cal.pts = a.pts; delete cal.fresh; applyCal(); return 'auto'; }
+  // nové body použít jen při skutečném posunu – každé přenastavení vynuluje detektor (šipka by se ztratila)
+  const moved = pts => Math.max(...pts.map((p, i) => Math.hypot((p[0] - cal.pts[i][0]) * cam.srcW, (p[1] - cal.pts[i][1]) * cam.srcH)));
+  if (a && a.ok) { if (moved(a.pts) < 4) return 'same'; cal.pts = a.pts; delete cal.fresh; applyCal(); return 'auto'; }
   let t = null; try { t = trackCalibration(cam, cal.track, cal.pts); } catch (e) { console.warn(e); }
-  if (t && t.ok) { cal.pts = t.pts; applyCal(); return 'track'; }
+  if (t && t.ok) { if (moved(t.pts) < 4) return 'same'; cal.pts = t.pts; applyCal(); return 'track'; }
   return null;
 }
 function calCheck(force) {
   if (!cal || cal.fresh || cal.sim || !cal.thumb || !cam || !cam.running) return;
-  if (!force && Date.now() - calChecked < 4500) return;
+  if (!force && Date.now() - calChecked < 7500) return;
   // nekontrolovat uprostřed pohybu (ruka před terčem)
   if (cam.det && (cam.det.sawMotion || cam.det.motion > cam.det.motionMin)) return;
   const dartsIn = (game && screen === 'game' && (game.turn.length || game.turnDone)) || (screen === 'check' && chk && chk.darts.length > 0);
@@ -513,12 +515,16 @@ function calCheck(force) {
   const t = camThumb(); if (!t) return;
   let r = thumbCompare(cal.thumb, t);
   // kamera se pohnula (třeba dotykem): terč najít znovu sám, varovat jen když to nejde
-  if (r.ncc < (dartsIn ? 0.8 : 0.85) && cam.source && reCalibrate(dartsIn)) { r = { ncc: 1, light: 1 }; toast('Kamera se pohnula – terč jsem znovu našel sám', 2500); }
+  if (r.ncc < (dartsIn ? 0.7 : 0.85) && cam.source) {
+    const rc = reCalibrate(dartsIn);
+    if (rc === 'same') { r = { ncc: 1, light: r.light }; if (!dartsIn) cal.thumb = t; } // terč na místě, jen jiné světlo/obraz
+    else if (rc) { r = { ncc: 1, light: 1 }; toast('Kamera se pohnula – terč jsem znovu našel sám', 2500); }
+  }
   const w = r.ncc < 0.75 ? 'Kamera se asi pohnula – zkontroluj kalibraci' : (r.light < 0.6 || r.light > 1.6) ? 'Změnilo se světlo – zkontroluj kalibraci, ať kamera počítá správně' : '';
   if (w !== calWarn) { calWarn = w; if (w) { toast(w, 4500); beep(440, 0.2); } if (screen === 'game') renderGame(); }
 }
 // kalibrace se hlídá průběžně ve hře i v Kontrole kamery
-setInterval(() => { if (screen === 'game' || screen === 'check') calCheck(false); }, 5000);
+setInterval(() => { if (screen === 'game' || screen === 'check') calCheck(false); }, 8000);
 
 // ---------- propojení telefonů ----------
 const coaches = new Set(); // připojené telefony s koučem

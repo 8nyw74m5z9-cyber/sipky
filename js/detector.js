@@ -163,8 +163,8 @@ export class Detector {
       let ev = this.analyze(px, m, true);
       // odražená šipka: krátký malý pohyb v terči (jen let šipky), po kterém se terč nezměnil
       // (i nezabodnutá šipka nebo let vedle terče): krátký pohyb, který nebyl ruka (ta je velká a dlouhá), a v terči nic nového
-      const ldb = this.lastDebug, bigB = ldb && ldb.big && ldb.big.length ? ldb.big[0] : 0;
-      if (!ev && ldb && (ldb.comps === 0 || bigB < 2 * this.minArea) && burst.frames <= 6 && burst.peak >= 2 * this.motionMin && burst.peak < 0.06 * this.roiSub.length) ev = { type: 'bounce' };
+      const ldb = this.lastDebug;
+      if (!ev && ldb && ldb.comps === 0 && burst.frames <= 6 && burst.peak >= 2 * this.motionMin && burst.peak < 0.06 * this.roiSub.length) ev = { type: 'bounce' };
       // pro ladění: obraz před pohybem a co z něj vyšlo (aplikace uloží, když nevznikla šipka)
       const ld = this.lastDebug || {};
       this.lastBurst = { ev, before, after: px.slice(), info: { comps: ld.comps, total: ld.total, why: ld.why, big: ld.big, frames: burst.frames, peak: burst.peak, T: this.T, minArea: this.minArea, boardPix: this.boardPix, motionMin: this.motionMin } };
