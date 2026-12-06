@@ -5,6 +5,8 @@ export class Detector {
     this.sens = 0.5;
     this.tipExtend = 1.5; // mm, hrot je kousek zabodnutý
     this.stableFrames = 3;
+    this.shiftR = 1; // pohyb: po vyrovnání posunu celého obrazu ještě tolerance ±1 px (dírky elektronického terče, rozmazání)
+    this.maskR = 0; // maska změn pro šipku: jen vyrovnání posunu, bez tolerance (tenký dřík by jinak zmizel)
   }
 
   get T() { return Math.round(16 + (1 - this.sens) * 34); }
@@ -27,6 +29,9 @@ export class Detector {
       if (r < 170) boardPix++;
     }
     this.roi = Int32Array.from(roi);
+    const shp = [], step = Math.max(1, Math.round(roi.length / 2500));
+    for (let k = 0; k < roi.length; k += step) { const i = roi[k], x = i % cw, y = (i - x) / cw; if (x >= 8 && y >= 8 && x < cw - 8 && y < ch - 8) shp.push(i); }
+    this.shPts = Int32Array.from(shp);
     this.roiSub = Int32Array.from(roiSub);
     this.boardPix = Math.max(1, boardPix);
     this.mask = new Uint8Array(n);
@@ -46,6 +51,49 @@ export class Detector {
   // nastaví současný snímek jako prázdný terč
   markEmpty() { this.wantEmpty = true; }
 
+  // rozdíl pixelu proti základu, který snese posun obrazu o pár px (stabilizace iPhonu, lehký dotyk telefonu):
+  // bere nejmenší rozdíl proti okolí ±R px v základu – jemná textura (dírky elektronického terče) pak nesvítí jako změna,
+  // šipka (nový předmět) ano
+  tdiff(px, base, i, o0, o1, o2, R, sx = 0, sy = 0) {
+    const cw = this.cw, ch = this.ch, x0 = i % cw, y0 = (i - x0) / cw, p = i * 4, x = x0 + sx, y = y0 + sy;
+    const r = px[p] - o0, g = px[p + 1] - o1, b = px[p + 2] - o2;
+    let best = 1e9;
+    for (let dy = -R; dy <= R; dy++) {
+      const yy = y + dy; if (yy < 0 || yy >= ch) continue;
+      for (let dx = -R; dx <= R; dx++) {
+        const xx = x + dx; if (xx < 0 || xx >= cw) continue;
+        const q = (yy * cw + xx) * 4;
+        let d = Math.abs(r - base[q]); const d1 = Math.abs(g - base[q + 1]), d2 = Math.abs(b - base[q + 2]);
+        if (d1 > d) d = d1; if (d2 > d) d = d2;
+        if (d < best) { best = d; if (best === 0) return 0; }
+      }
+    }
+    return best === 1e9 ? 0 : best; // mimo obraz po posunu = nic nevíme, nebrat jako změnu
+  }
+
+  // posun celého obrazu proti základu (px výřezu): kde v base leží to, co je teď v bodě (x, y) → (x + sx, y + sy)
+  estShift(px, base, o0, o1, o2) {
+    const S = 6, pts = this.shPts, cw = this.cw;
+    if (!pts || !pts.length) return [0, 0];
+    let best = Infinity, bx = 0, by = 0;
+    const err = (sx, sy) => {
+      let e = 0; const off = sy * cw + sx;
+      for (let k = 0; k < pts.length; k++) {
+        const i = pts[k], p = i * 4, q = (i + off) * 4;
+        e += Math.abs(px[p] - base[q] - o0) + Math.abs(px[p + 1] - base[q + 1] - o1) + Math.abs(px[p + 2] - base[q + 2] - o2);
+        if (e >= best) return e;
+      }
+      return e;
+    };
+    // nejdřív bez posunu (nejčastější), pak hrubě po 2 px, nakonec doladit ±1
+    const e0 = err(0, 0); best = e0;
+    for (let sy = -S; sy <= S; sy += 2) for (let sx = -S; sx <= S; sx += 2) { if (!sx && !sy) continue; const e = err(sx, sy); if (e < best) { best = e; bx = sx; by = sy; } }
+    const cx = bx, cy = by;
+    for (let sy = cy - 1; sy <= cy + 1; sy++) for (let sx = cx - 1; sx <= cx + 1; sx++) { if (sx === cx && sy === cy) continue; const e = err(sx, sy); if (e < best) { best = e; bx = sx; by = sy; } }
+    // posun brát jen když opravdu pomůže (jinak by šipka v obraze mohla „posunout“ i nehybný obraz)
+    return best < 0.8 * e0 ? [bx, by] : [0, 0];
+  }
+
   meanRGB(img) {
     let r = 0, g = 0, b = 0;
     const s = this.roiSub;
@@ -63,11 +111,13 @@ export class Detector {
     const T = this.T, m = this.meanRGB(px);
     const o0 = m[0] - this.prevMean[0], o1 = m[1] - this.prevMean[1], o2 = m[2] - this.prevMean[2];
     let moving = 0;
-    const s = this.roiSub, prev = this.prev;
+    const s = this.roiSub, prev = this.prev, R = this.shiftR;
+    const [sx, sy] = R ? this.estShift(px, prev, o0, o1, o2) : [0, 0];
+    this.frameShift = [sx, sy];
     for (let k = 0; k < s.length; k++) {
       const p = s[k] * 4;
       const d = Math.max(Math.abs(px[p] - prev[p] - o0), Math.abs(px[p + 1] - prev[p + 1] - o1), Math.abs(px[p + 2] - prev[p + 2] - o2));
-      if (d > T) moving++;
+      if ((d > T || sx || sy) && (!R ? d > T : this.tdiff(px, prev, s[k], o0, o1, o2, R, sx, sy) > T)) moving++;
     }
     this.prev.set(px); this.prevMean = m;
     this.motion = moving;
@@ -119,12 +169,15 @@ export class Detector {
   diffMask(px, base, baseMean, m, T, out) {
     const o0 = m[0] - baseMean[0], o1 = m[1] - baseMean[1], o2 = m[2] - baseMean[2];
     out.fill(0);
-    const roi = this.roi;
+    const [sx, sy] = this.shiftR ? this.estShift(px, base, o0, o1, o2) : [0, 0];
+    // po posunu obrazu (dotyk telefonu, stabilizace) tolerance ±1 px, jinak přesně (tenký dřík šipky)
+    const roi = this.roi, R = (sx || sy) ? Math.max(1, this.maskR) : this.maskR;
+    this.sh = [sx, sy];
     let cnt = 0;
     for (let k = 0; k < roi.length; k++) {
       const i = roi[k], p = i * 4;
       const d = Math.max(Math.abs(px[p] - base[p] - o0), Math.abs(px[p + 1] - base[p + 1] - o1), Math.abs(px[p + 2] - base[p + 2] - o2));
-      if (d > T) { out[i] = 1; cnt++; }
+      if ((d > T || sx || sy) && (!R && !sx && !sy ? d > T : this.tdiff(px, base, i, o0, o1, o2, R, sx, sy) > T)) { out[i] = 1; cnt++; }
     }
     return cnt;
   }
@@ -182,10 +235,11 @@ export class Detector {
       const e = this.empty, em = this.emptyMean;
       const o0 = m[0] - em[0], o1 = m[1] - em[1], o2 = m[2] - em[2];
       let match = 0, cnt = 0;
+      const [ex, ey] = this.shiftR ? this.estShift(px, e, o0, o1, o2) : [0, 0];
       for (const c of sig) for (let t = 0; t < c.length; t += 2) {
         const p = c[t] * 4; cnt++;
         const d = Math.max(Math.abs(px[p] - e[p] - o0), Math.abs(px[p + 1] - e[p + 1] - o1), Math.abs(px[p + 2] - e[p + 2] - o2));
-        if (d <= T) match++;
+        if ((d <= T && !ex && !ey) || ((ex || ey) && this.tdiff(px, e, c[t], o0, o1, o2, 1, ex, ey) <= T)) match++;
       }
       const removal = cnt > 0 && match / cnt > 0.6;
       if (removal) {
@@ -310,8 +364,9 @@ export class Detector {
         for (const o of [0, -1, 1]) {
           const xi = Math.round(x - dir[1] * o - 0.5), yi = Math.round(y + dir[0] * o - 0.5);
           if (xi < 0 || yi < 0 || xi >= cw || yi >= this.ch) continue;
-          const p = (yi * cw + xi) * 4;
-          const d = Math.max(Math.abs(px[p] - ref[p]), Math.abs(px[p + 1] - ref[p + 1]), Math.abs(px[p + 2] - ref[p + 2]));
+          const p = (yi * cw + xi) * 4, sh = this.sh || [0, 0];
+          const xr = Math.min(cw - 1, Math.max(0, xi + sh[0])), yr = Math.min(this.ch - 1, Math.max(0, yi + sh[1])), r4 = (yr * cw + xr) * 4;
+          const d = Math.max(Math.abs(px[p] - ref[r4]), Math.abs(px[p + 1] - ref[r4 + 1]), Math.abs(px[p + 2] - ref[r4 + 2]));
           if (d > Tl) { hit = true; break; }
         }
         if (hit) { last = [x, y]; miss = 0; } else if (++miss > 2) break;

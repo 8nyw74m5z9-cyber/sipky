@@ -29,7 +29,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '6. 12. – 53';
+const VERSION = '6. 12. – 54';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -765,7 +765,7 @@ function chkLive() {
   if (!cam || !cam.running) { el.textContent = 'Kamera: neběží'; return; }
   const d = cam.det, ld = d.lastDebug, ev = ld && ld.ev;
   const what = !ld ? 'zatím nic' : ev && ev.type === 'dart' ? 'šipka' : ld.why || 'beze změny';
-  el.textContent = `Kamera ${cam.fps} sn/s · pohyb ${d.motion || 0}/${d.motionMin} · naposledy: ${what}`;
+  el.textContent = `Kamera ${cam.fps} sn/s · pohyb ${d.motion || 0}/${d.motionMin}${cam.blackFrames ? ` · černé snímky ${cam.blackFrames}` : ''} · naposledy: ${what}`;
 }
 function calStatus() {
   const camOn = (cam && cam.running) || fusion.sources.size > (cam && cam.running ? 1 : 0);

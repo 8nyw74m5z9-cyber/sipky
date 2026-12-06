@@ -53,9 +53,6 @@ export class CameraUnit {
     const v = document.createElement('video');
     v.setAttribute('playsinline', ''); v.muted = true; v.autoplay = true;
     v.srcObject = stream;
-    // iPhone u videa mimo stránku přestává obnovovat snímky – detekce pak vidí stále stejný obraz; proto drobně a neviditelně do stránky
-    v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;z-index:-1';
-    document.body.appendChild(v);
     await v.play();
     await new Promise(r => { if (v.videoWidth) r(); else v.onloadedmetadata = () => r(); });
     this.stream = stream; this.source = v; this.preGrab = null;
@@ -152,7 +149,12 @@ export class CameraUnit {
 
   step() {
     if (!this.ready) return null;
-    const ev = this.det.process(this.grab());
+    const px = this.grab();
+    // iPhone občas vrátí z videa celý černý snímek – takový by vypadal jako obrovský pohyb a detekce by nikdy nedočkala klidu
+    let sum = 0, cnt = 0;
+    for (let k = 0; k < px.length; k += 4 * 97) { sum += px[k] + px[k + 1] + px[k + 2]; cnt++; }
+    if (cnt && sum / cnt < 12) { this.blackFrames = (this.blackFrames || 0) + 1; return null; }
+    const ev = this.det.process(px);
     if (this.det.lastBurst) { const b = this.det.lastBurst; this.det.lastBurst = null; this.onBurst && this.onBurst(b); }
     if (ev) this.onEvent && this.onEvent(ev, this.id);
     return ev;
