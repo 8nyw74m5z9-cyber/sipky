@@ -262,7 +262,7 @@ export class Detector {
     const th = 0.5 * Math.atan2(2 * sxy, sxx - syy);
     // velká kulatá skvrna (ruka, stín, odlesk) není šipka – šipka je z boku protáhlá
     const tr = sxx + syy, dt = Math.sqrt(Math.max(0, (sxx - syy) ** 2 + 4 * sxy * sxy)), l1 = (tr + dt) / 2, l2 = Math.max(1e-6, (tr - dt) / 2);
-    if (pix.length > 4 * this.minArea && Math.sqrt(l1 / l2) < 1.8) return { type: 'change' };
+    if (pix.length > 0.02 * this.boardPix && Math.sqrt(l1 / l2) < 1.6) return { type: 'change' };
     const ux = Math.cos(th), uy = Math.sin(th);
     let tmin = Infinity, tmax = -Infinity;
     const ts = new Float32Array(pix.length);
@@ -286,7 +286,16 @@ export class Detector {
       const foot = this.foot || [0, 900];
       const bA = look(A[0], A[1]), bB = look(B[0], B[1]);
       const dA = Math.hypot(bA[0] - foot[0], bA[1] - foot[1]), dB = Math.hypot(bB[0] - foot[0], bB[1] - foot[1]);
-      if (dA <= dB) { tipImg = A; flImg = B; dir = [-ux, -uy]; } else { tipImg = B; flImg = A; dir = [ux, uy]; }
+      // druhé vodítko: letka je široká, hrot tenký – šířka kusu ve čtvrtině u každého konce
+      const q = 0.25 * len;
+      let wA = 0, wB = 0;
+      pix.forEach((k, i) => { if (ts[i] <= tmin + q) wA++; else if (ts[i] >= tmax - q) wB++; });
+      const wide = len >= 14 && Math.max(wA, wB) >= 1.8 * Math.max(1, Math.min(wA, wB));
+      // poloha kamery rozhoduje, jen když je jistá a konce jsou od ní znatelně různě daleko; jinak šířka
+      const footSure = this.foot && Math.abs(dA - dB) > 25;
+      const tipIsA = footSure ? dA <= dB : wide ? wA < wB : dA <= dB;
+      this.lastTipCue = { footSure, wide, wA, wB, dA: Math.round(dA), dB: Math.round(dB) };
+      if (tipIsA) { tipImg = A; flImg = B; dir = [-ux, -uy]; } else { tipImg = B; flImg = A; dir = [ux, uy]; }
       // dohledat tenký hrot nižším prahem
       const Tl = this.T * 0.55, ref = this.ref;
       let last = tipImg, miss = 0;
