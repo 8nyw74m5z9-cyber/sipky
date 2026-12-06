@@ -500,7 +500,9 @@ img.plogo { border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--p
 .chkst.ok { border-left-color: var(--green); }
 .chkst.warn { border-left-color: var(--gold); }
 .chkst.bad { border-left-color: var(--red); }
-.chkb { max-width: 340px; margin: 6px auto; }
+.chkb { max-width: 340px; margin: 6px auto; min-height: 0; }
+/* Safari: svg bez pevné výšky rodiče by měl šířku 0 – terč v kontrole kamery pak nebyl vidět */
+.chkb .board { width: 100%; height: auto; max-height: none; }
 .chkb.fixing { outline: 2px dashed var(--gold); outline-offset: 4px; border-radius: 50%; }
 .chklist { display: flex; flex-direction: column; gap: 6px; }
 .chkd { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 14px; background: rgba(255, 255, 255, .05); }
