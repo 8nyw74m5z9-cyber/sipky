@@ -38,6 +38,7 @@ export class Detector {
     this.grp = new Uint8Array(n);
     this.tmp = new Uint8Array(n);
     this.lab = new Int32Array(n);
+    this.noise = new Float32Array(n); this.noiseTick = 0; // jak moc každý pixel sám od sebe bliká (textura, šum kamery)
     this.minArea = Math.max(15, Math.round(this.boardPix * 0.0012));
     this.motionMin = Math.max(6, Math.round(this.roiSub.length * 0.0008));
     this.reset();
@@ -117,7 +118,8 @@ export class Detector {
     for (let k = 0; k < s.length; k++) {
       const p = s[k] * 4;
       const d = Math.max(Math.abs(px[p] - prev[p] - o0), Math.abs(px[p + 1] - prev[p + 1] - o1), Math.abs(px[p + 2] - prev[p + 2] - o2));
-      if ((d > T || sx || sy) && (!R ? d > T : this.tdiff(px, prev, s[k], o0, o1, o2, R, sx, sy) > T)) moving++;
+      const Tp = T + this.noise[s[k]];
+      if ((d > Tp || sx || sy) && (!R ? d > Tp : this.tdiff(px, prev, s[k], o0, o1, o2, R, sx, sy) > Tp)) moving++;
     }
     this.prev.set(px); this.prevMean = m;
     this.motion = moving;
@@ -126,6 +128,16 @@ export class Detector {
       this.ref.set(px); this.empty.set(px); this.refMean = this.emptyMean = m;
       return null;
     }
+    // klidný snímek bez posunu: naučit se, které pixely blikají samy (dírkovaná textura, aliasing) – mají pak vyšší práh
+    if (moving <= this.motionMin && !sx && !sy && (++this.noiseTick & 1)) {
+      const roi = this.roi, nz = this.noise, pv = this.prevFull;
+      if (pv) for (let k = 0; k < roi.length; k++) {
+        const i = roi[k], p = i * 4;
+        const d = Math.max(Math.abs(px[p] - pv[p] - o0), Math.abs(px[p + 1] - pv[p + 1] - o1), Math.abs(px[p + 2] - pv[p + 2] - o2));
+        nz[i] = d > nz[i] ? Math.min(60, 0.5 * nz[i] + 0.5 * d) : nz[i] * 0.985;
+      }
+    }
+    if (!this.prevFull) this.prevFull = px.slice(); else this.prevFull.set(px);
     if (moving > this.motionMin) { this.stable = 0; this.sawMotion = true; this.mFrames = (this.mFrames || 0) + 1; this.mPeak = Math.max(this.mPeak || 0, moving); return null; }
     this.stable++;
     if (this.sawMotion && this.stable >= this.stableFrames) {
@@ -134,7 +146,7 @@ export class Detector {
       const before = this.ref.slice();
       let ev = this.analyze(px, m, true);
       // odražená šipka: krátký malý pohyb v terči (jen let šipky), po kterém se terč nezměnil
-      if (!ev && this.lastDebug && this.lastDebug.comps === 0 && burst.frames <= 4 && burst.peak < 0.06 * this.roiSub.length) ev = { type: 'bounce' };
+      if (!ev && this.lastDebug && this.lastDebug.comps === 0 && burst.frames <= 4 && burst.peak >= 3 * this.motionMin && burst.peak < 0.06 * this.roiSub.length) ev = { type: 'bounce' };
       // pro ladění: obraz před pohybem a co z něj vyšlo (aplikace uloží, když nevznikla šipka)
       const ld = this.lastDebug || {};
       this.lastBurst = { ev, before, info: { comps: ld.comps, total: ld.total, why: ld.why, big: ld.big, frames: burst.frames, peak: burst.peak, T: this.T, minArea: this.minArea, boardPix: this.boardPix, motionMin: this.motionMin } };
@@ -177,7 +189,8 @@ export class Detector {
     for (let k = 0; k < roi.length; k++) {
       const i = roi[k], p = i * 4;
       const d = Math.max(Math.abs(px[p] - base[p] - o0), Math.abs(px[p + 1] - base[p + 1] - o1), Math.abs(px[p + 2] - base[p + 2] - o2));
-      if ((d > T || sx || sy) && (!R && !sx && !sy ? d > T : this.tdiff(px, base, i, o0, o1, o2, R, sx, sy) > T)) { out[i] = 1; cnt++; }
+      const Tp = T + 1.5 * this.noise[i];
+      if ((d > Tp || sx || sy) && (!R && !sx && !sy ? d > Tp : this.tdiff(px, base, i, o0, o1, o2, R, sx, sy) > Tp)) { out[i] = 1; cnt++; }
     }
     return cnt;
   }

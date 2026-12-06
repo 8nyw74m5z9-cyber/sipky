@@ -150,6 +150,7 @@ export class CameraUnit {
     this.crop = { x: x0, y: y0, w: x1 - x0, h: y1 - y0, s };
     this.canvas.width = cw; this.canvas.height = ch;
     this.det.sens = this.cal.sens ?? 0.5;
+    this.det.tipExtend = 1.5 + (this.cal.tipAdj || 0); // doladěno podle oprav (app.js learnTip)
     this.det.configure(cw, ch, (i, j) => apply(Hi2b, x0 + i * s, y0 + j * s), foot);
     this.ready = true;
   }

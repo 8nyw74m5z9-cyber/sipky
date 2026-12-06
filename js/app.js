@@ -30,7 +30,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '6. 12. – 55';
+const VERSION = '6. 12. – 56';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -310,6 +310,7 @@ let lastCamText = '';
 
 const fusion = new Fusion((tip, evs) => {
   const d = makeDart(tip[0], tip[1], 'cam');
+  if (evs.length === 1 && evs[0].axis) d.axis = evs[0].axis.map(v => +v.toFixed(3));
   if (screen === 'game' && game && !game.over) { if (remoteBlocked()) return; registerDart(d, true); lastCamDart = Date.now(); }
   else if (screen === 'check' && chk) chkDart(d);
   else { lastCamText = dartLabel(d) + (evs.length > 1 ? ` (${evs.length} kamery)` : ''); beep(990); if (screen === 'calib') updateCalibStatus(); }
@@ -627,6 +628,7 @@ const dbgOn = () => settings.camDebug && settings.useCam && cam && cam.running &
 const dbgInfo = (kind, a, b) => ({ kind, det: a ? dartLabel(a) : null, detXY: a ? [a.x, a.y] : null, fix: b ? dartLabel(b) : null, fixXY: b ? [b.x, b.y] : null, cal: cal && cal.pts, game: game && game.type });
 function replaceDart(i, d) {
   const old = game.turn[i];
+  if (old && old.src === 'cam') learnTip(old, d);
   if (old && old.src === 'cam' && dbgOn()) logSample(cam, dbgInfo('wrong', old, d));
   const base = findTurnStart();
   if (!base) { toast('Tento hod už nejde upravit, použij Zpět'); return; }
@@ -793,6 +795,19 @@ function chkDart(d) {
   chk.darts.push({ d, ok: null }); beep(990);
   renderCheck();
 }
+// zpřesnění hrotu: když opravíš šipku z kamery o kousek, změří se, o kolik byl hrot posunutý podél šipky,
+// a detekce ho příště posune o medián posledních oprav (jen podél osy šipky; daleké opravy = jiná chyba, nepočítají se)
+function learnTip(old, fix) {
+  if (!old || !fix || !old.axis || old.x == null || fix.x == null || !cal || cal.sim) return;
+  const dx = fix.x - old.x, dy = fix.y - old.y;
+  if (Math.hypot(dx, dy) > 30) return;
+  const along = -(dx * old.axis[0] + dy * old.axis[1]);
+  const h = (cal.tipHist || []).concat([+along.toFixed(1)]).slice(-12);
+  const med = [...h].sort((a, b) => a - b)[h.length >> 1];
+  cal.tipHist = h; cal.tipAdj = h.length >= 2 ? Math.max(-5, Math.min(25, med)) : 0;
+  LS.set('sipky.cal', cal);
+  if (cam) cam.det.tipExtend = 1.5 + cal.tipAdj;
+}
 function chkTap(x, y) {
   if (!chk || chk.fixing == null) return;
   const f = makeDart(x, y, 'manual');
@@ -803,6 +818,7 @@ function chkTap(x, y) {
   } else {
     const e = chk.darts[chk.fixing]; if (!e) return;
     e.ok = false; e.fix = f;
+    learnTip(e.d, f);
     if (dbgOn()) logSample(cam, { ...dbgInfo('wrong', e.d, f), check: true });
   }
   chk.fixing = null; renderCheck();
@@ -864,21 +880,30 @@ function boardLoupe(svg, pick, active) {
     const top = cy - SZ - 70 < 8 ? cy + 60 : cy - SZ - 70;
     Object.assign(lp.style, { left: Math.max(8, Math.min(innerWidth - SZ - 8, cx - SZ / 2)) + 'px', top: top + 'px' });
   };
-  const end = () => { if (lp) lp.remove(); lp = null; id = null; };
   if (!active || active()) wrap.style.touchAction = 'none';
+  // pohyb a zvednutí prstu se poslouchají na celém okně: když se obrazovka mezitím překreslí (kamera poznala šipku),
+  // terč pod prstem zmizí a lupa by jinak zůstala viset
+  const onMove = ev => { if (ev.pointerId === id) show(ev.clientX, ev.clientY); };
+  const onUp = ev => {
+    if (ev.pointerId !== id) return;
+    const alive = svg.isConnected;
+    if (alive) show(ev.clientX, ev.clientY);
+    const q = last; end();
+    if (q && Math.hypot(q.x, q.y) <= 228) pick(q.x, q.y); // souřadnice na terči platí i po překreslení
+  };
+  const end = () => {
+    if (lp) lp.remove(); lp = null; id = null;
+    removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', end); removeEventListener('touchend', endT);
+  };
+  const endT = ev => { if (!ev.touches || !ev.touches.length) setTimeout(() => { if (id != null && lp) end(); }, 300); };
   wrap.addEventListener('pointerdown', ev => {
     if (active && !active()) return;
     if (!ev.isPrimary || (ev.target !== svg && !svg.contains(ev.target) && !ev.target.classList.contains('hapboard'))) return;
-    id = ev.pointerId; try { wrap.setPointerCapture(id); } catch { }
+    document.querySelectorAll('.loupe').forEach(x => x.remove());
+    id = ev.pointerId;
+    addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', end); addEventListener('touchend', endT);
     show(ev.clientX, ev.clientY);
   });
-  wrap.addEventListener('pointermove', ev => { if (ev.pointerId === id) show(ev.clientX, ev.clientY); });
-  wrap.addEventListener('pointerup', ev => {
-    if (ev.pointerId !== id) return;
-    show(ev.clientX, ev.clientY); const q = last; end();
-    if (q && Math.hypot(q.x, q.y) <= 228) pick(q.x, q.y);
-  });
-  wrap.addEventListener('pointercancel', end);
 }
 
 // ---------- sezóna: tabulka za měsíc / rok, vzájemná bilance, rekordy ----------
