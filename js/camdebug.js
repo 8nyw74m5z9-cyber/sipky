@@ -30,8 +30,21 @@ export async function logSample(cam, info, before, after) {
         if (b) { await mediaPut('dbg:' + id + ':b', b); meta.before = true; }
       } catch { }
     }
+    // ostrý výřez kolem hrotu v plném rozlišení kamery (před a po hodu)
+    const hi = info && info.hiCut;
+    if (hi && hi.b && hi.a) {
+      try {
+        for (const [k, px] of [['hb', hi.b], ['ha', hi.a]]) {
+          const c = document.createElement('canvas'); c.width = hi.w; c.height = hi.h;
+          c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px), hi.w, hi.h), 0, 0);
+          const bl = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
+          if (bl) await mediaPut('dbg:' + id + ':' + k, bl);
+        }
+        meta.hiCut = { x: hi.x, y: hi.y, w: hi.w, h: hi.h, s: hi.s }; meta.hiImg = true;
+      } catch { }
+    } else delete meta.hiCut;
     const l = loadDbg(); l.push(meta);
-    for (const old of l.splice(0, Math.max(0, l.length - MAX))) { mediaDel('dbg:' + old.id); mediaDel('dbg:' + old.id + ':b'); }
+    for (const old of l.splice(0, Math.max(0, l.length - MAX))) { for (const k of ['', ':b', ':hb', ':ha']) mediaDel('dbg:' + old.id + k); }
     saveDbg(l);
   } catch (e) { console.warn('dbg', e); }
 }
@@ -42,8 +55,10 @@ export async function exportDbg(extra) {
     if (m.img) { const b = await mediaGet('dbg:' + m.id); if (b) { const u = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); data = btoa(s); } }
     let pre = null;
     if (m.before) { const b = await mediaGet('dbg:' + m.id + ':b'); if (b) { const u = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); pre = btoa(s); } }
-    out.push({ ...m, jpeg: data, jpegBefore: pre });
+    const b64 = async key => { const b = await mediaGet(key); if (!b) return null; const u = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+    const hiB = m.hiImg ? await b64('dbg:' + m.id + ':hb') : null, hiA = m.hiImg ? await b64('dbg:' + m.id + ':ha') : null;
+    out.push({ ...m, jpeg: data, jpegBefore: pre, jpegHiBefore: hiB, jpegHiAfter: hiA });
   }
   return { app: 'sipky-camdebug', v: 1, date: Date.now(), ...extra, samples: out };
 }
-export function clearDbg() { for (const m of loadDbg()) { mediaDel('dbg:' + m.id); mediaDel('dbg:' + m.id + ':b'); } saveDbg([]); }
+export function clearDbg() { for (const m of loadDbg()) for (const k of ['', ':b', ':hb', ':ha']) mediaDel('dbg:' + m.id + k); saveDbg([]); }

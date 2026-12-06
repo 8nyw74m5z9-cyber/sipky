@@ -19,12 +19,14 @@ async function run(N, setups, calNoise = 1.5) {
   out.textContent = '';
   const world = new SimWorld();
   const cams = setups.map((pos, i) => {
-    const sim = new SimCamera(world, { pos });
+    const o = Array.isArray(pos) ? { pos } : pos;
+    const sim = new SimCamera(world, o);
     const u = new CameraUnit('c' + i);
+    if (o.hiOn === false) u.hiOn = false;
     u.useSource(sim.canvas, () => sim.render());
     u.setCalibration({ pts: sim.calibPoints(calNoise), side: 'auto' });
     const f = u.camInfo ? u.camInfo.C.map(v => Math.round(v)) : null;
-    log(`Kamera ${i}: skutečná poloha ${pos}, odhad ${f}, ready=${u.ready}, výřez ${u.canvas.width}x${u.canvas.height}`);
+    log(`Kamera ${i}: skutečná poloha ${o.pos}, odhad ${f}, ready=${u.ready}, výřez ${u.canvas.width}x${u.canvas.height}`);
     return { sim, u };
   });
   document.getElementById('cv').innerHTML = '';

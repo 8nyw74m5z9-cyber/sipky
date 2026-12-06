@@ -30,7 +30,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '6. 12. – 65';
+const VERSION = '6. 12. – 66';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -342,7 +342,7 @@ const truthMeta = () => ({ cal: cal && cal.pts, sens: cal && cal.sens, tipAdj: c
 function truthLog(e, real) {
   if (!dbgOn() || !e || !e.burst) return;
   const b = e.burst;
-  logSample(cam, { kind: 'truth', expect: 'dart', ev: b.ev ? b.ev.type : null, det: e.d ? dartLabel(e.d) : null, detXY: e.d ? [e.d.x, e.d.y] : null, axis: e.d && e.d.axis, fix: dartLabel(real), fixXY: [real.x, real.y], ...truthMeta(), ...b.info }, b.before, b.after);
+  logSample(cam, { kind: 'truth', expect: 'dart', ev: b.ev ? b.ev.type : null, det: e.d ? dartLabel(e.d) : null, detXY: e.d ? [e.d.x, e.d.y] : null, axis: e.d && e.d.axis, hiShift: e.hi ? e.hi.shift : null, hiCut: e.hi || null, fix: dartLabel(real), fixXY: [real.x, real.y], ...truthMeta(), ...b.info }, b.before, b.after);
 }
 function bounceOut() {
   lastCamDart = 0;
@@ -830,7 +830,8 @@ function chkDart(d) {
   if (!chk || chk.darts.length >= 3) return;
   const bu = lastBurst && Date.now() - lastBurst.t < 3000 && !lastBurst.used ? lastBurst : null;
   if (bu) bu.used = true;
-  chk.darts.push({ d, ok: null, burst: bu }); beep(990);
+  const hi = cam && cam.lastHi && Date.now() - cam.lastHi.t < 4000 ? cam.lastHi : null; if (hi) cam.lastHi = null;
+  chk.darts.push({ d, ok: null, burst: bu, hi }); beep(990);
   renderCheck();
 }
 // zpřesnění hrotu: když opravíš šipku z kamery o kousek, změří se, o kolik byl hrot posunutý podél šipky,

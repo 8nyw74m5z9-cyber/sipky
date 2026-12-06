@@ -21,12 +21,12 @@ const SIDES = { left: [-700, 150], right: [700, 150], below: [0, 800], 'below-le
 // zmenšení po polovinách: přímé zmenšení 4K obrazu na pár set px slije jemnou texturu (dírky elektronického terče)
 // do blikajícího šumu (aliasing) – detekce pak vidí pohyb i na klidném terči a hledání terče selhává
 const tmpCanvases = [];
-export function drawScaled(ctx, src, sx, sy, sw, sh, dw, dh) {
+export function drawScaled(ctx, src, sx, sy, sw, sh, dw, dh, cache = tmpCanvases) {
   let cur = src, x = sx, y = sy, w = sw, h = sh, lvl = 0;
   while (w > 2 * dw + 1 || h > 2 * dh + 1) {
     const nw = Math.ceil(w / 2), nh = Math.ceil(h / 2);
-    let c = tmpCanvases[lvl];
-    if (!c) { c = tmpCanvases[lvl] = document.createElement('canvas'); }
+    let c = cache[lvl];
+    if (!c) { c = cache[lvl] = document.createElement('canvas'); }
     if (c.width !== nw || c.height !== nh) { c.width = nw; c.height = nh; }
     const cx = c.getContext('2d'); cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
     cx.drawImage(cur, x, y, w, h, 0, 0, nw, nh);
@@ -45,6 +45,11 @@ export class CameraUnit {
     this.source = null; this.stream = null; this.timer = null;
     this.cal = null; this.ready = false; this.fps = 0;
     this.maxDim = 720;
+    // plné rozlišení: šipka se hledá ve zmenšeném obraze, hrot se pak dohledá v ostrém výřezu (až hiMax px na terč)
+    this.hiMax = 2000; this.hiOn = true; this.hiCache = [];
+    this.hiCanvas = document.createElement('canvas');
+    this.hiCtx = this.hiCanvas.getContext('2d', { willReadFrequently: true });
+    this.hiBefore = null; this.hiT = 0; this.lastHi = null;
   }
 
   get srcW() { return this.source ? (this.source.videoWidth || this.source.width) : 0; }
@@ -148,11 +153,71 @@ export class CameraUnit {
     const s = Math.max(1, Math.max(x1 - x0, y1 - y0) / this.maxDim);
     const cw = Math.round((x1 - x0) / s), ch = Math.round((y1 - y0) / s);
     this.crop = { x: x0, y: y0, w: x1 - x0, h: y1 - y0, s };
+    const hs = Math.max(1, Math.max(x1 - x0, y1 - y0) / this.hiMax);
+    this.hi = { s: hs, w: Math.round((x1 - x0) / hs), h: Math.round((y1 - y0) / hs) };
+    this.hiBefore = null;
     this.canvas.width = cw; this.canvas.height = ch;
     this.det.sens = this.cal.sens ?? 0.5;
     this.det.tipExtend = this.cal.tipAdj || 0; // doladěno podle oprav (app.js learnTip)
     this.det.configure(cw, ch, (i, j) => apply(Hi2b, x0 + i * s, y0 + j * s), foot);
     this.ready = true;
+  }
+
+  grabHi() {
+    const c = this.crop, h = this.hi;
+    if (this.hiCanvas.width !== h.w || this.hiCanvas.height !== h.h) { this.hiCanvas.width = h.w; this.hiCanvas.height = h.h; }
+    drawScaled(this.hiCtx, this.source, c.x, c.y, c.w, c.h, h.w, h.h, this.hiCache);
+    return this.hiCtx.getImageData(0, 0, h.w, h.h).data;
+  }
+
+  // dohledání hrotu v ostrém obraze: od těla šipky po její ose směrem k hrotu, dokud je obraz změněný proti snímku před hodem
+  // (tenký hrot má ve zmenšeném obraze pár pixelů a splývá s texturou, v plném rozlišení je vidět)
+  refineTip(ev, B, A) {
+    const W = this.hi.w, Hh = this.hi.h, hs = this.hi.s, c = this.crop;
+    const toHi = (bx, by) => { const [u, v] = apply(this.Hb2i, bx, by); return [(u - c.x) / hs, (v - c.y) / hs]; };
+    const ax = ev.axis[0], ay = ev.axis[1], nx = -ay, ny = ax;
+    const ext = this.det.tipExtend || 0;
+    const T0 = [ev.tip[0] + ax * ext, ev.tip[1] + ay * ext]; // hrot bez doladění z oprav
+    // velikost 1 px ostrého obrazu v mm u hrotu
+    const p0 = toHi(T0[0], T0[1]), p1 = toHi(T0[0] + 10, T0[1]), p2 = toHi(T0[0], T0[1] + 10);
+    const mmPx = 10 / Math.max(1e-6, (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) + Math.hypot(p2[0] - p0[0], p2[1] - p0[1])) / 2);
+    const thr = Math.max(14, this.det.T * 0.7);
+    // rozdíl světla mezi snímky: průměr okolí mimo osu šipky
+    let o = [0, 0, 0], on = 0;
+    for (let sk = -30; sk <= 30; sk += 3) for (const side of [-8, 8]) {
+      const [x, y] = toHi(T0[0] + ax * sk + nx * side, T0[1] + ay * sk + ny * side);
+      const xi = Math.round(x), yi = Math.round(y); if (xi < 0 || yi < 0 || xi >= W || yi >= Hh) continue;
+      const p = (yi * W + xi) * 4; for (let k = 0; k < 3; k++) o[k] += A[p + k] - B[p + k]; on++;
+    }
+    if (on) o = o.map(v => v / on);
+    const R = 1; // tolerance posunu ±1 px ostrého obrazu (víc by tenký hrot „schovalo“ do okolí)
+    const changed = (x, y) => {
+      const xi = Math.round(x), yi = Math.round(y);
+      if (xi < R || yi < R || xi >= W - R || yi >= Hh - R) return false;
+      const p = (yi * W + xi) * 4; let best = 1e9;
+      for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+        const q = ((yi + dy) * W + xi + dx) * 4;
+        const d = Math.max(Math.abs(A[p] - B[q] - o[0]), Math.abs(A[p + 1] - B[q + 1] - o[1]), Math.abs(A[p + 2] - B[q + 2] - o[2]));
+        if (d < best) best = d; if (best <= thr) return false;
+      }
+      return true;
+    };
+    const step = Math.max(0.25, mmPx * 0.8), band = Math.max(1.2, 2 * mmPx);
+    const hit = s => { for (let w = -band; w <= band + 1e-6; w += Math.max(0.2, mmPx)) { const [x, y] = toHi(T0[0] + ax * s + nx * w, T0[1] + ay * s + ny * w); if (changed(x, y)) return true; } return false; };
+    // začátek na těle šipky (kousek od hrotu ke letce); musí být změněné, jinak nic neměnit
+    let start = null; for (const s0 of [12, 8, 16, 5]) if (hit(s0)) { start = s0; break; }
+    this.lastHi = null;
+    if (start == null) return;
+    let last = start, gap = 0;
+    for (let sv = start - step; sv >= -35; sv -= step) { if (hit(sv)) { last = sv; gap = 0; } else if ((gap += step) > 3) break; }
+    // hrot se jen prodlužuje (zmenšený obraz vidí konec šipky, skutečný hrot bývá dál), nejvýš o 35 mm
+    const sNew = Math.max(-35, Math.min(0, last));
+    const tip = [T0[0] + ax * sNew - ax * ext, T0[1] + ay * sNew - ay * ext];
+    ev.tipLo = ev.tip; ev.tip = tip; ev.hiShift = +(-sNew).toFixed(1);
+    // ostrý výřez kolem hrotu do ladění (256×256)
+    const [cx, cy] = toHi(tip[0], tip[1]), S = 256, x0 = Math.max(0, Math.min(W - S, Math.round(cx - S / 2))), y0 = Math.max(0, Math.min(Hh - S, Math.round(cy - S / 2)));
+    const cut = src => { const out = new Uint8ClampedArray(S * S * 4); for (let j = 0; j < S; j++) out.set(src.subarray(((y0 + j) * W + x0) * 4, ((y0 + j) * W + x0 + S) * 4), j * S * 4); return out; };
+    if (W >= S && Hh >= S) this.lastHi = { b: cut(B), a: cut(A), w: S, h: S, x: x0, y: y0, s: hs, t: Date.now(), shift: ev.hiShift };
   }
 
   // canvas px výřezu -> zdrojový obraz
@@ -174,6 +239,15 @@ export class CameraUnit {
     for (let k = 0; k < px.length; k += 4 * 97) { sum += px[k] + px[k + 1] + px[k + 2]; cnt++; }
     if (cnt && sum / cnt < 12) { this.blackFrames = (this.blackFrames || 0) + 1; return null; }
     const ev = this.det.process(px);
+    if (this.hiOn && this.hi) {
+      try {
+        // ostrý snímek klidného terče (před hodem) – obnovit zhruba jednou za sekundu, jen v klidu
+        const d = this.det, now = performance.now();
+        if (!ev && !d.sawMotion && d.stable >= 2 && (!this.hiBefore || now - this.hiT > 1000)) { this.hiBefore = this.grabHi(); this.hiT = now; }
+        if (ev && ev.type === 'dart' && ev.axis && this.hiBefore) { const after = this.grabHi(); this.refineTip(ev, this.hiBefore, after); this.hiBefore = after; this.hiT = now; }
+        else if (ev) this.hiBefore = null; // jiná změna: počkat na nový klidný snímek
+      } catch (e) { console.warn('hi', e); }
+    }
     if (this.det.lastBurst) { const b = this.det.lastBurst; this.det.lastBurst = null; this.onBurst && this.onBurst(b); }
     if (ev) this.onEvent && this.onEvent(ev, this.id);
     return ev;
