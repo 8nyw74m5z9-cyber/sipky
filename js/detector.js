@@ -3,7 +3,7 @@
 export class Detector {
   constructor() {
     this.sens = 0.5;
-    this.tipExtend = 1.5; // mm, hrot je kousek zabodnutý
+    this.tipExtend = 0; // mm navíc za nalezený konec šipky (doladí se z oprav: cal.tipAdj)
     this.stableFrames = 3;
     this.shiftR = 1; // pohyb: po vyrovnání posunu celého obrazu ještě tolerance ±1 px (dírky elektronického terče, rozmazání)
     this.maskR = 0; // maska změn pro šipku: jen vyrovnání posunu, bez tolerance (tenký dřík by jinak zmizel)
@@ -346,9 +346,14 @@ export class Detector {
       pix.forEach((k, i) => { if (side > 0 ? ts[i] >= tmax - band : ts[i] <= tmin + band) { sx += k % cw; sy += (k / cw) | 0; c++; } });
       return [sx / c, sy / c];
     };
+    // bod obrazu -> terč: pixel k má souřadnice (i, j) a jeho střed odpovídá bx/by[k]; mezi středy plynule (bilineárně),
+    // dřív se zaokrouhlovalo na celý pixel s posunem o půl pixelu (systematická chyba ~0,5 mm)
     const look = (x, y) => {
-      const i = Math.min(cw - 1, Math.max(0, Math.round(x - 0.5))), j = Math.min(this.ch - 1, Math.max(0, Math.round(y - 0.5)));
-      const k = j * cw + i; return [bx[k], by[k]];
+      const ch = this.ch;
+      const xi = Math.min(cw - 2, Math.max(0, Math.floor(x))), yi = Math.min(ch - 2, Math.max(0, Math.floor(y)));
+      const fx = Math.min(1, Math.max(0, x - xi)), fy = Math.min(1, Math.max(0, y - yi)), k = yi * cw + xi;
+      const L = (A) => (A[k] * (1 - fx) + A[k + 1] * fx) * (1 - fy) + (A[k + cw] * (1 - fx) + A[k + cw + 1] * fx) * fy;
+      return [L(bx), L(by)];
     };
     let A = endAvg(-1), B = endAvg(1);
     let tipImg, flImg, dir;
@@ -365,7 +370,10 @@ export class Detector {
       const wide = len >= 14 && Math.max(wA, wB) >= 1.8 * Math.max(1, Math.min(wA, wB));
       // poloha kamery rozhoduje, jen když je jistá a konce jsou od ní znatelně různě daleko; jinak šířka
       const footSure = this.foot && Math.abs(dA - dB) > 25;
-      const tipIsA = footSure ? dA <= dB : wide ? wA < wB : dA <= dB;
+      let tipIsA = footSure ? dA <= dB : wide ? wA < wB : dA <= dB;
+      // hrot musí být v terči: vyšel-li „hrot“ za okrajem a druhý konec uvnitř, je to obráceně (letka trčí přes okraj)
+      const rA = Math.hypot(bA[0], bA[1]), rB = Math.hypot(bB[0], bB[1]), rT = tipIsA ? rA : rB, rF = tipIsA ? rB : rA;
+      if (rT > 172 && rF < rT - 15) tipIsA = !tipIsA;
       this.lastTipCue = { footSure, wide, wA, wB, dA: Math.round(dA), dB: Math.round(dB) };
       if (tipIsA) { tipImg = A; flImg = B; dir = [-ux, -uy]; } else { tipImg = B; flImg = A; dir = [ux, uy]; }
       // dohledat tenký hrot nižším prahem

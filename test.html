@@ -15,14 +15,14 @@ import { scoreAt, dartLabel } from './js/board.js';
 const out = document.getElementById('out');
 const log = s => { out.textContent += s + '\n'; };
 
-async function run(N, setups) {
+async function run(N, setups, calNoise = 1.5) {
   out.textContent = '';
   const world = new SimWorld();
   const cams = setups.map((pos, i) => {
     const sim = new SimCamera(world, { pos });
     const u = new CameraUnit('c' + i);
     u.useSource(sim.canvas, () => sim.render());
-    u.setCalibration({ pts: sim.calibPoints(1.5), side: 'auto' });
+    u.setCalibration({ pts: sim.calibPoints(calNoise), side: 'auto' });
     const f = u.camInfo ? u.camInfo.C.map(v => Math.round(v)) : null;
     log(`Kamera ${i}: skutečná poloha ${pos}, odhad ${f}, ready=${u.ready}, výřez ${u.canvas.width}x${u.canvas.height}`);
     return { sim, u };
@@ -45,6 +45,7 @@ async function run(N, setups) {
       const s = scoreAt(...a[0].tip);
       const err = Math.hypot(a[0].tip[0] - truth[0], a[0].tip[1] - truth[1]);
       r.err.push(err);
+      if (a[0].axis) { const ex = a[0].tip[0] - truth[0], ey = a[0].tip[1] - truth[1]; (r.al = r.al || []).push(ex * a[0].axis[0] + ey * a[0].axis[1]); (r.pe = r.pe || []).push(-ex * a[0].axis[1] + ey * a[0].axis[0]); }
       if (s.seg === ts.seg && s.mult === ts.mult) r.ok++;
     });
     const got = darts.map(a => a[0]).filter(Boolean);
@@ -69,10 +70,11 @@ async function run(N, setups) {
   if (cams.length > 1) log(`Spojeno: správně ${res.fused.ok}/${res.fused.n} (${Math.round(res.fused.ok / res.fused.n * 100)} %), medián chyby ${med(res.fused.err)} mm`);
   log(`Vytažení rozpoznáno ${res.takeout}/${res.takeouts}, chybějící detekce ${res.missing}, navíc ${res.extra}`);
   if (bad.length) log('Chyby:\n' + bad.slice(0, 15).join('\n'));
-  window.result = { single: res.single.map(r => ({ ok: r.ok, n: r.n, med: med(r.err) })), fused: { ok: res.fused.ok, n: res.fused.n, med: med(res.fused.err) }, takeout: res.takeout + '/' + res.takeouts, missing: res.missing, extra: res.extra, bad: bad.slice(0, 10) };
+  const mean = a => a && a.length ? +(a.reduce((s, v) => s + v, 0) / a.length).toFixed(2) : null;
+  window.result = { single: res.single.map(r => ({ ok: r.ok, n: r.n, med: med(r.err), along: mean(r.al), alongMed: r.al ? med(r.al) : null, perp: mean(r.pe) })), fused: { ok: res.fused.ok, n: res.fused.n, med: med(res.fused.err) }, takeout: res.takeout + '/' + res.takeouts, missing: res.missing, extra: res.extra, bad: bad.slice(0, 10) };
   return window.result;
 }
-window.runTest = (N, setups) => run(N, setups);
+window.runTest = (N, setups, calNoise) => run(N, setups, calNoise);
 document.getElementById('run').onclick = () => run(+document.getElementById('n').value, [[-550, 250, 850], [550, 250, 850]]);
 </script>
 </body></html>

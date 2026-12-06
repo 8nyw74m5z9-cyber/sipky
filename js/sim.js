@@ -104,12 +104,13 @@ export class SimCamera {
   drawDart(d) {
     const ctx = this.ctx, f = this.f;
     const P = s => [d.tip[0] + d.dir[0] * s, d.tip[1] + d.dir[1] * s, d.dir[2] * s];
-    const seg = (s0, s1, w, col) => {
+    const seg = (s0, s1, w, col, cap = 'round') => {
       const a = this.project(P(s0)), b = this.project(P(s1));
-      ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, w * f / ((a[2] + b[2]) / 2)); ctx.lineCap = 'round';
+      ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, w * f / ((a[2] + b[2]) / 2)); ctx.lineCap = cap;
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
     };
-    seg(0, 26, 2.3, '#cfcfcf');
+    // hrot: zúžená špička (skutečný hrot nemá kulatý konec přesahující bod zásahu)
+    seg(0, 3, 0.8, '#cfcfcf', 'butt'); seg(3, 8, 1.6, '#cfcfcf', 'butt'); seg(8, 26, 2.3, '#cfcfcf', 'butt');
     seg(26, 70, 7, '#8c8f95');
     seg(70, 100, 4.5, '#202020');
     let u1 = nrm(cross(d.dir, [Math.cos(d.spin), Math.sin(d.spin), 0]));

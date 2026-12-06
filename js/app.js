@@ -30,7 +30,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '6. 12. – 56';
+const VERSION = '6. 12. – 57';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -806,7 +806,7 @@ function learnTip(old, fix) {
   const med = [...h].sort((a, b) => a - b)[h.length >> 1];
   cal.tipHist = h; cal.tipAdj = h.length >= 2 ? Math.max(-5, Math.min(25, med)) : 0;
   LS.set('sipky.cal', cal);
-  if (cam) cam.det.tipExtend = 1.5 + cal.tipAdj;
+  if (cam) cam.det.tipExtend = cal.tipAdj;
 }
 function chkTap(x, y) {
   if (!chk || chk.fixing == null) return;
