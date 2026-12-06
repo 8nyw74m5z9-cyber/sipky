@@ -138,6 +138,23 @@ export class Detector {
     }
     if (!this.prevFull) this.prevFull = px.slice(); else this.prevFull.set(px);
     if (moving > this.motionMin) { this.stable = 0; this.sawMotion = true; this.mFrames = (this.mFrames || 0) + 1; this.mPeak = Math.max(this.mPeak || 0, moving); return null; }
+    // rychlý dopad šipky často nedá dost „pohybu“ mezi dvěma snímky (šipka je v obraze malá a let trvá jeden snímek);
+    // proto se hlídá i rozdíl proti klidovému stavu: když najednou vyskočí, bere se to jako pohyb a vyhodnotí se –
+    // jinak by šipku za pár vteřin tiše převzalo pravidelné přenastavení klidového stavu a „zmizela“ by
+    if (!this.sawMotion) {
+      const ref = this.ref, rm = this.refMean, r0 = m[0] - rm[0], r1 = m[1] - rm[1], r2 = m[2] - rm[2];
+      const [rx, ry] = this.shiftR ? this.estShift(px, ref, r0, r1, r2) : [0, 0];
+      let cr = 0;
+      for (let k = 0; k < s.length; k++) {
+        const i = s[k], p = i * 4, Tp = T + Math.max(0, this.noise[i] - 6);
+        const d = Math.max(Math.abs(px[p] - ref[p] - r0), Math.abs(px[p + 1] - ref[p + 1] - r1), Math.abs(px[p + 2] - ref[p + 2] - r2));
+        if ((d > Tp || rx || ry) && this.tdiff(px, ref, i, r0, r1, r2, 1, rx, ry) > Tp) cr++;
+      }
+      const base = this.refBase || 0;
+      this.refCnt = cr;
+      if (cr > base + Math.max(12, this.motionMin * 0.5)) { this.stable = 0; this.sawMotion = true; this.mFrames = (this.mFrames || 0) + 1; this.refBase = cr; return null; }
+      this.refBase = base * 0.9 + cr * 0.1; // pomalé změny (světlo) se vstřebají
+    }
     this.stable++;
     if (this.sawMotion && this.stable >= this.stableFrames) {
       this.sawMotion = false;
@@ -145,7 +162,9 @@ export class Detector {
       const before = this.ref.slice();
       let ev = this.analyze(px, m, true);
       // odražená šipka: krátký malý pohyb v terči (jen let šipky), po kterém se terč nezměnil
-      if (!ev && this.lastDebug && this.lastDebug.comps === 0 && burst.frames <= 4 && burst.peak >= 3 * this.motionMin && burst.peak < 0.06 * this.roiSub.length) ev = { type: 'bounce' };
+      // (i nezabodnutá šipka nebo let vedle terče): krátký pohyb, který nebyl ruka (ta je velká a dlouhá), a v terči nic nového
+      const ldb = this.lastDebug, bigB = ldb && ldb.big && ldb.big.length ? ldb.big[0] : 0;
+      if (!ev && ldb && (ldb.comps === 0 || bigB < 2 * this.minArea) && burst.frames <= 6 && burst.peak >= 2 * this.motionMin && burst.peak < 0.06 * this.roiSub.length) ev = { type: 'bounce' };
       // pro ladění: obraz před pohybem a co z něj vyšlo (aplikace uloží, když nevznikla šipka)
       const ld = this.lastDebug || {};
       this.lastBurst = { ev, before, after: px.slice(), info: { comps: ld.comps, total: ld.total, why: ld.why, big: ld.big, frames: burst.frames, peak: burst.peak, T: this.T, minArea: this.minArea, boardPix: this.boardPix, motionMin: this.motionMin } };
@@ -275,7 +294,7 @@ export class Detector {
         ev = { type: 'change' };
       }
     }
-    this.ref.set(px); this.refMean = m;
+    this.ref.set(px); this.refMean = m; this.refBase = 0;
     if (ev && ev.type === 'takeout') { this.empty.set(px); this.emptyMean = m; this.nonEmpty = false; }
     else if (ev && (ev.type === 'dart' || ev.type === 'change')) this.nonEmpty = true;
     const why = ev ? ev.type + (ev.why ? ':' + ev.why : '') : !sig.length ? 'žádná změna nad prahem' : !hadMotion ? 'bez pohybu' : total >= 0.15 * this.boardPix ? 'změna moc velká' : sig[0].length < 0.45 * total ? 'změna roztříštěná' : 'malá změna';

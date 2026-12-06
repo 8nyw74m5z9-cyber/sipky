@@ -30,7 +30,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '6. 12. – 60';
+const VERSION = '6. 12. – 61';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -316,12 +316,15 @@ const fusion = new Fusion((tip, evs) => {
   else { lastCamText = dartLabel(d) + (evs.length > 1 ? ` (${evs.length} kamery)` : ''); beep(990); if (screen === 'calib') updateCalibStatus(); }
 }, (ev) => {
   if (screen === 'calib') { lastCamText = ev.type === 'takeout' ? 'Šipky vytaženy' : 'Změna obrazu'; updateCalibStatus(); }
+  if (screen === 'check' && chk && ev.type === 'bounce' && settings.bounce && chk.darts.length < 3 && !chk.takeout && Date.now() - lastBounce > 1500 && Date.now() - lastCamDart > 1500) {
+    lastBounce = Date.now(); toast('Šipka mimo / nezabodnutá – počítá se 0', 2500); beep(250, 0.2); chkDart({ ...MISS, src: 'cam', bounce: true });
+  }
   if (screen === 'check' && chk && ev.type === 'takeout' && chk.darts.length && !chk.takeout) { chk.takeout = true; beep(1180, 0.1); renderCheck(); }
   if (screen !== 'game' || !game || game.over || remoteBlocked()) return;
   // odražená šipka: kamera viděla let šipky, ale v terči nic nezůstalo -> mimo (za 0)
   if (ev.type === 'bounce') {
     if (settings.bounce && !game.turnDone && !game.legOver && Date.now() - lastBounce > 1500 && Date.now() - lastCamDart > 1500) {
-      lastBounce = Date.now(); registerDart({ ...MISS, src: 'cam', bounce: true }, false); toast('Odražená šipka – počítá se 0 (Zpět, když ne)', 2800); beep(250, 0.2);
+      lastBounce = Date.now(); registerDart({ ...MISS, src: 'cam', bounce: true }, false); toast('Šipka mimo / nezabodnutá – počítá se 0 (Zpět, když ne)', 2800); beep(250, 0.2);
     }
     return;
   }
@@ -491,9 +494,10 @@ function thumbCompare(a, b) {
 }
 let calWarn = '', calChecked = 0;
 // terč znovu najít sám: nejdřív podle barev (autokalibrace), když to nejde, sledováním posunu proti snímku z poslední kalibrace
-function reCalibrate() {
+function reCalibrate(dartsIn) {
   if (!cam || !cam.source || !cal || cal.fresh || cal.sim) return null;
-  let a = null; try { a = autoCalibrateSource(cam.source); } catch { a = null; }
+  // se šipkami v terči jen sledování posunu (barevné hledání by šipky mohly zmást)
+  let a = null; if (!dartsIn) try { a = autoCalibrateSource(cam.source); } catch { a = null; }
   if (a && a.ok) { cal.pts = a.pts; delete cal.fresh; applyCal(); return 'auto'; }
   let t = null; try { t = trackCalibration(cam, cal.track, cal.pts); } catch (e) { console.warn(e); }
   if (t && t.ok) { cal.pts = t.pts; applyCal(); return 'track'; }
@@ -501,17 +505,20 @@ function reCalibrate() {
 }
 function calCheck(force) {
   if (!cal || cal.fresh || cal.sim || !cal.thumb || !cam || !cam.running) return;
-  if (!force && Date.now() - calChecked < 10000) return;
-  if (game && (game.turn.length || game.turnDone)) return; // jen s prázdným terčem (šipky by obraz zkreslily)
+  if (!force && Date.now() - calChecked < 4500) return;
+  // nekontrolovat uprostřed pohybu (ruka před terčem)
+  if (cam.det && (cam.det.sawMotion || cam.det.motion > cam.det.motionMin)) return;
+  const dartsIn = (game && screen === 'game' && (game.turn.length || game.turnDone)) || (screen === 'check' && chk && chk.darts.length > 0);
   calChecked = Date.now();
   const t = camThumb(); if (!t) return;
   let r = thumbCompare(cal.thumb, t);
   // kamera se pohnula (třeba dotykem): terč najít znovu sám, varovat jen když to nejde
-  if (r.ncc < 0.85 && cam.source && reCalibrate()) { r = { ncc: 1, light: 1 }; toast('Kamera se pohnula – terč jsem znovu našel sám', 2500); }
+  if (r.ncc < (dartsIn ? 0.8 : 0.85) && cam.source && reCalibrate(dartsIn)) { r = { ncc: 1, light: 1 }; toast('Kamera se pohnula – terč jsem znovu našel sám', 2500); }
   const w = r.ncc < 0.75 ? 'Kamera se asi pohnula – zkontroluj kalibraci' : (r.light < 0.6 || r.light > 1.6) ? 'Změnilo se světlo – zkontroluj kalibraci, ať kamera počítá správně' : '';
   if (w !== calWarn) { calWarn = w; if (w) { toast(w, 4500); beep(440, 0.2); } if (screen === 'game') renderGame(); }
 }
-setInterval(() => { if (screen === 'game') calCheck(false); }, 10000);
+// kalibrace se hlídá průběžně ve hře i v Kontrole kamery
+setInterval(() => { if (screen === 'game' || screen === 'check') calCheck(false); }, 5000);
 
 // ---------- propojení telefonů ----------
 const coaches = new Set(); // připojené telefony s koučem
@@ -2125,7 +2132,7 @@ function renderSettings() {
   renderPacks(); // doplní se asynchronně po vykreslení
   const sw = (k, l) => tgl(k, l);
   app.innerHTML = `<div class="page"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Nastavení</h2></header>
-    ${sw('voice', 'Hlásit skóre hlasem')}${sw('sound', 'Pípnutí při zásahu')}${sw('useCam', 'Počítat kamerou')}${sw('bounce', 'Poznat odraženou šipku (za 0)')}${sw('clips', 'Ukládat videa nejlepších momentů')}${sw('neural', 'Volač nahraným hlasem (kvalitní britský, X01)')}<div id="packs" class="packs"></div>${VoiceControl.supported ? sw('voiceCtl', 'Hlasové ovládání (další, zpět, mimo, treble dvacet…)') : ''}${sw('walkon', 'Nástupy hráčů (hudba a hlasatel)')}
+    ${sw('voice', 'Hlásit skóre hlasem')}${sw('sound', 'Pípnutí při zásahu')}${sw('useCam', 'Počítat kamerou')}${sw('bounce', 'Nezabodnutá nebo letící mimo šipka = 0')}${sw('clips', 'Ukládat videa nejlepších momentů')}${sw('neural', 'Volač nahraným hlasem (kvalitní britský, X01)')}<div id="packs" class="packs"></div>${VoiceControl.supported ? sw('voiceCtl', 'Hlasové ovládání (další, zpět, mimo, treble dvacet…)') : ''}${sw('walkon', 'Nástupy hráčů (hudba a hlasatel)')}
     <h3>Volač a komentátor (X01)</h3>
     <div class="opt"><span>Volač</span><div class="seg"><button class="${settings.caller !== 'en' ? 'sel' : ''}" data-act="setv" data-k="caller" data-v="cs">Česky</button><button class="${settings.caller === 'en' ? 'sel' : ''}" data-act="setv" data-k="caller" data-v="en">Anglicky (jako v TV)</button></div></div>
     ${settings.caller !== 'en' ? `<div class="opt"><span>Čísla říkat</span><div class="seg"><button class="${settings.numLang !== 'cs' ? 'sel' : ''}" data-act="setv" data-k="numLang" data-v="en">Anglicky</button><button class="${settings.numLang === 'cs' ? 'sel' : ''}" data-act="setv" data-k="numLang" data-v="cs">Česky</button></div></div>` : ''}
