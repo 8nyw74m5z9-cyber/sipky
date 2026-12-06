@@ -53,6 +53,9 @@ export class CameraUnit {
     const v = document.createElement('video');
     v.setAttribute('playsinline', ''); v.muted = true; v.autoplay = true;
     v.srcObject = stream;
+    // iPhone u videa mimo stránku přestává obnovovat snímky – detekce pak vidí stále stejný obraz; proto drobně a neviditelně do stránky
+    v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;z-index:-1';
+    document.body.appendChild(v);
     await v.play();
     await new Promise(r => { if (v.videoWidth) r(); else v.onloadedmetadata = () => r(); });
     this.stream = stream; this.source = v; this.preGrab = null;
@@ -96,6 +99,7 @@ export class CameraUnit {
 
   stopVideo() {
     if (this.stream) this.stream.getTracks().forEach(t => t.stop());
+    if (this.source && this.source.remove && this.source.tagName === 'VIDEO') this.source.remove();
     this.stream = null; this.source = null; this.ready = false;
   }
 

@@ -29,7 +29,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '6. 12. – 50';
+const VERSION = '6. 12. – 51';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -326,7 +326,7 @@ const fusion = new Fusion((tip, evs) => {
   // šipka vypadla: obraz se krátce po zásahu vrátil k prázdnému terči -> poslední šipka za 0
   if (ev.removal && !game.legOver && game.turn.length && Date.now() - lastCamDart < 3000 && game.turn[game.turn.length - 1].src === 'cam') { bounceOut(); return; }
   // další hráč až když kamera pozná, že jsou šipky vytažené (terč zase odpovídá prázdnému)
-  if (ev.type === 'takeout' && (game.turn.length > 0 || game.turnDone || game.legOver)) doNext(true);
+  if (ev.type === 'takeout' && (game.turn.length > 0 || game.turnDone || game.legOver)) { doNext(true); setTimeout(() => calCheck(true), 1200); }
   else if (ev.type === 'change' && (game.turnDone || game.legOver)) { pullHint = true; renderGame(); }
 });
 setInterval(() => fusion.tick(), 150);
@@ -462,15 +462,20 @@ function thumbCompare(a, b) {
 let calWarn = '', calChecked = 0;
 function calCheck(force) {
   if (!cal || cal.fresh || cal.sim || !cal.thumb || !cam || !cam.running) return;
-  if (!force && Date.now() - calChecked < 180000) return;
+  if (!force && Date.now() - calChecked < 10000) return;
   if (game && (game.turn.length || game.turnDone)) return; // jen s prázdným terčem (šipky by obraz zkreslily)
   calChecked = Date.now();
   const t = camThumb(); if (!t) return;
-  const r = thumbCompare(cal.thumb, t);
+  let r = thumbCompare(cal.thumb, t);
+  // kamera se pohnula (třeba dotykem): terč najít znovu sám, varovat jen když to nejde
+  if (r.ncc < 0.85 && cam.source) {
+    let a = null; try { a = autoCalibrateSource(cam.source); } catch { a = null; }
+    if (a && a.ok) { cal.pts = a.pts; delete cal.fresh; applyCal(); r = { ncc: 1, light: 1 }; toast('Kamera se pohnula – terč jsem znovu našel sám', 2500); }
+  }
   const w = r.ncc < 0.75 ? 'Kamera se asi pohnula – zkontroluj kalibraci' : (r.light < 0.6 || r.light > 1.6) ? 'Změnilo se světlo – zkontroluj kalibraci, ať kamera počítá správně' : '';
   if (w !== calWarn) { calWarn = w; if (w) { toast(w, 4500); beep(440, 0.2); } if (screen === 'game') renderGame(); }
 }
-setInterval(() => { if (screen === 'game') calCheck(false); }, 30000);
+setInterval(() => { if (screen === 'game') calCheck(false); }, 10000);
 
 // ---------- propojení telefonů ----------
 const coaches = new Set(); // připojené telefony s koučem
@@ -729,7 +734,28 @@ function withCheck(fn) { if (!needCheck()) return fn(); openCheck(() => { chkByp
 function openCheck(then) {
   chk = { darts: [], fixing: null, takeout: false, cal: { k: 'wait', t: 'Spouštím kameru…' }, then: then || null };
   go('check');
-  startDetection().then(() => setTimeout(() => { if (chk) { chk.cal = calStatus(); renderCheck(); } }, 1200));
+  startDetection().then(() => setTimeout(() => { if (chk) { chkAutoCal(); renderCheck(); } }, 1200));
+}
+// na začátku kontroly (terč je prázdný) se terč najde znovu sám; když hledání selže, zůstane stará kalibrace
+function chkAutoCal() {
+  chk.cal = calStatus();
+  if (!cam || !cam.running || !cam.source || !cal || cal.sim || settings.source === 'sim') return;
+  let r = null;
+  try { r = autoCalibrateSource(cam.source); } catch (e) { r = null; }
+  if (r && r.ok) {
+    cal.pts = r.pts; delete cal.fresh; applyCal();
+    chk.cal = { k: 'ok', t: `Terč jsem znovu automaticky našel (jistota ${Math.round((r.score || 1) * 100)} %).` };
+  } else if (chk.cal.k !== 'ok') chk.cal.t += ' Automatické hledání terče se nepovedlo – zkus Kalibrovat.';
+}
+// živý stav kamery v kontrole: jestli běží, jestli vidí pohyb a co naposledy poznala
+let chkLiveT = null;
+function chkLive() {
+  const el = document.getElementById('chklive');
+  if (!el || screen !== 'check') { clearInterval(chkLiveT); chkLiveT = null; return; }
+  if (!cam || !cam.running) { el.textContent = 'Kamera: neběží'; return; }
+  const d = cam.det, ld = d.lastDebug, ev = ld && ld.ev;
+  const what = !ld ? 'zatím nic' : ev ? ({ dart: 'šipka', change: 'změna (ne šipka)', takeout: 'vytažení', bounce: 'odraz' }[ev.type] || ev.type) : ld.comps ? `${ld.comps} skvrn, bez šipky` : 'beze změny';
+  el.textContent = `Kamera ${cam.fps} sn/s · pohyb ${d.motion || 0}/${d.motionMin} · naposledy: ${what}`;
 }
 function calStatus() {
   const camOn = (cam && cam.running) || fusion.sources.size > (cam && cam.running ? 1 : 0);
@@ -785,6 +811,7 @@ function renderCheck() {
   let h = `<div class="page"><header class="topbar"><button class="ic" data-act="chkback">${I.back}</button><h2>Kontrola kamery</h2></header>
     <div class="chkst ${C.cal.k}"><b>1. Kalibrace · ${st[C.cal.k]}</b><span>${esc(C.cal.t)}</span>${C.cal.k === 'bad' || C.cal.k === 'warn' ? `<button class="btn small" data-act="go" data-to="calib">Kalibrovat</button>` : ''}</div>
     <div class="chkst ${V ? V.k : ''}"><b>2. Hoď 3 šipky kamkoli</b><span>${C.fixing != null ? 'Klepni do terče, kam šipka opravdu dopadla.' : C.darts.length < 3 ? `Kamera zatím poznala ${C.darts.filter(e => e.d).length} z 3. U každé potvrď, jestli sedí.` : V ? esc(V.t) : 'Potvrď u každé šipky, jestli sedí.'}</span>${V && V.shift ? `<span>${esc(V.shift)}</span>` : ''}</div>
+    <p class="help small" id="chklive"></p>
     <div class="boardwrap chkb ${C.fixing != null ? 'fixing' : ''}">${boardSVG(marks, 'id="chkboard"')}</div>
     <div class="chklist">${C.darts.map(row).join('')}</div>
     ${C.darts.length < 3 && C.fixing == null ? `<button class="btn small" data-act="chkmiss">Šipka je v terči, ale kamera ji nepoznala</button>` : ''}
@@ -794,6 +821,7 @@ function renderCheck() {
     <div class="row">${C.darts.length ? `<button class="btn" data-act="chkreset">Znovu</button>` : ''}<button class="btn ${V && V.k !== 'bad' ? 'primary' : ''}" data-act="chkdone">${C.then ? (V ? 'Začít zápas' : 'Přeskočit a hrát') : 'Hotovo'}</button></div>
     <p class="help small">Opravené šipky se uloží do Ladění kamery (pokud je zapnuté). Kontrola se před zápasem nabídne nejvýš jednou za 3 hodiny – vypnout jde v Nastavení.</p></div>`;
   app.innerHTML = h;
+  chkLive(); if (!chkLiveT) chkLiveT = setInterval(chkLive, 400);
   const svg = document.getElementById('chkboard');
   if (svg) svg.addEventListener('click', ev => {
     const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
