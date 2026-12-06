@@ -18,6 +18,24 @@ export function defaultCalPoints(W, H) {
 
 const SIDES = { left: [-700, 150], right: [700, 150], below: [0, 800], 'below-left': [-500, 600], 'below-right': [500, 600], above: [0, -800] };
 
+// zmenšení po polovinách: přímé zmenšení 4K obrazu na pár set px slije jemnou texturu (dírky elektronického terče)
+// do blikajícího šumu (aliasing) – detekce pak vidí pohyb i na klidném terči a hledání terče selhává
+const tmpCanvases = [];
+export function drawScaled(ctx, src, sx, sy, sw, sh, dw, dh) {
+  let cur = src, x = sx, y = sy, w = sw, h = sh, lvl = 0;
+  while (w > 2 * dw + 1 || h > 2 * dh + 1) {
+    const nw = Math.ceil(w / 2), nh = Math.ceil(h / 2);
+    let c = tmpCanvases[lvl];
+    if (!c) { c = tmpCanvases[lvl] = document.createElement('canvas'); }
+    if (c.width !== nw || c.height !== nh) { c.width = nw; c.height = nh; }
+    const cx = c.getContext('2d'); cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
+    cx.drawImage(cur, x, y, w, h, 0, 0, nw, nh);
+    cur = c; x = 0; y = 0; w = nw; h = nh; lvl++;
+  }
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(cur, x, y, w, h, 0, 0, dw, dh);
+}
+
 export class CameraUnit {
   constructor(id, onEvent) {
     this.id = id; this.onEvent = onEvent;
@@ -143,7 +161,7 @@ export class CameraUnit {
   grab() {
     if (this.preGrab) this.preGrab();
     const c = this.crop;
-    this.ctx.drawImage(this.source, c.x, c.y, c.w, c.h, 0, 0, this.canvas.width, this.canvas.height);
+    drawScaled(this.ctx, this.source, c.x, c.y, c.w, c.h, this.canvas.width, this.canvas.height);
     return this.ctx.getImageData(0, 0, this.canvas.width, this.canvas.height).data;
   }
 

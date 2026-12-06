@@ -4,7 +4,7 @@
 // homografie -> zpřesnění na hranách prstenců -> kontrola barev.
 import { solveH, apply } from './homography.js';
 import { pointAt, R } from './board.js';
-import { CAL_POINTS } from './camera.js';
+import { CAL_POINTS, drawScaled } from './camera.js';
 
 const RED = 1, GREEN = 2;
 
@@ -342,7 +342,7 @@ export function grabForAutocal(source, maxDim = 960, crop = null) {
   const c = document.createElement('canvas');
   c.width = Math.round(r.w * s); c.height = Math.round(r.h * s);
   const ctx = c.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(source, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height);
+  drawScaled(ctx, source, r.x, r.y, r.w, r.h, c.width, c.height);
   return ctx.getImageData(0, 0, c.width, c.height);
 }
 

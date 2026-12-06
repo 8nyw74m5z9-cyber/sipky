@@ -1,5 +1,6 @@
 import { boardTextureURL, boardSVG, marksSVG, makeDart, dartLabel, dartValue, regionCenter, wedgePath, R, ORDER, pointAt, MISS } from './board.js';
 import { CameraUnit, CAL_POINTS, defaultCalPoints, listCameras } from './camera.js';
+import { trackSnapshot, trackCalibration } from './track.js';
 import { Fusion } from './detector.js';
 import { solveH, apply } from './homography.js';
 import { GAMES, newGame, addDart, nextTurn, gameName, turnTotal, hint, renderScore, announce } from './games.js';
@@ -29,7 +30,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '6. 12. – 54';
+const VERSION = '6. 12. – 55';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -470,6 +471,15 @@ function thumbCompare(a, b) {
   return { ncc: sab / Math.sqrt(saa * sbb || 1), light: mb / (ma || 1) };
 }
 let calWarn = '', calChecked = 0;
+// terč znovu najít sám: nejdřív podle barev (autokalibrace), když to nejde, sledováním posunu proti snímku z poslední kalibrace
+function reCalibrate() {
+  if (!cam || !cam.source || !cal || cal.fresh || cal.sim) return null;
+  let a = null; try { a = autoCalibrateSource(cam.source); } catch { a = null; }
+  if (a && a.ok) { cal.pts = a.pts; delete cal.fresh; applyCal(); return 'auto'; }
+  let t = null; try { t = trackCalibration(cam, cal.track, cal.pts); } catch (e) { console.warn(e); }
+  if (t && t.ok) { cal.pts = t.pts; applyCal(); return 'track'; }
+  return null;
+}
 function calCheck(force) {
   if (!cal || cal.fresh || cal.sim || !cal.thumb || !cam || !cam.running) return;
   if (!force && Date.now() - calChecked < 10000) return;
@@ -478,10 +488,7 @@ function calCheck(force) {
   const t = camThumb(); if (!t) return;
   let r = thumbCompare(cal.thumb, t);
   // kamera se pohnula (třeba dotykem): terč najít znovu sám, varovat jen když to nejde
-  if (r.ncc < 0.85 && cam.source) {
-    let a = null; try { a = autoCalibrateSource(cam.source); } catch { a = null; }
-    if (a && a.ok) { cal.pts = a.pts; delete cal.fresh; applyCal(); r = { ncc: 1, light: 1 }; toast('Kamera se pohnula – terč jsem znovu našel sám', 2500); }
-  }
+  if (r.ncc < 0.85 && cam.source && reCalibrate()) { r = { ncc: 1, light: 1 }; toast('Kamera se pohnula – terč jsem znovu našel sám', 2500); }
   const w = r.ncc < 0.75 ? 'Kamera se asi pohnula – zkontroluj kalibraci' : (r.light < 0.6 || r.light > 1.6) ? 'Změnilo se světlo – zkontroluj kalibraci, ať kamera počítá správně' : '';
   if (w !== calWarn) { calWarn = w; if (w) { toast(w, 4500); beep(440, 0.2); } if (screen === 'game') renderGame(); }
 }
@@ -750,12 +757,13 @@ function openCheck(then) {
 function chkAutoCal() {
   chk.cal = calStatus();
   if (!cam || !cam.running || !cam.source || !cal || cal.sim || settings.source === 'sim') return;
-  let r = null;
-  try { r = autoCalibrateSource(cam.source); } catch (e) { r = null; }
-  if (r && r.ok) {
-    cal.pts = r.pts; delete cal.fresh; applyCal();
-    chk.cal = { k: 'ok', t: `Terč jsem znovu automaticky našel (jistota ${Math.round((r.score || 1) * 100)} %).` };
-  } else if (chk.cal.k !== 'ok') chk.cal.t += ' Automatické hledání terče se nepovedlo – zkus Kalibrovat.';
+  if (chk.cal.k === 'ok') { // kamera je na místě: jen doplnit snímek pro sledování (starší kalibrace ho nemají)
+    if (!cal.track) { try { const s = trackSnapshot(cam); if (s) { cal.track = s; LS.set('sipky.cal', cal); } } catch { } }
+    return;
+  }
+  const how = reCalibrate();
+  if (how) chk.cal = { k: 'ok', t: how === 'auto' ? 'Terč jsem znovu automaticky našel.' : 'Kamera se pohnula – kalibraci jsem posunul za ní.' };
+  else if (chk.cal.k !== 'ok') chk.cal.t += ' Automatické hledání terče se nepovedlo – zkus Kalibrovat.';
 }
 // živý stav kamery v kontrole: jestli běží, jestli vidí pohyb a co naposledy poznala
 let chkLiveT = null;
@@ -1323,7 +1331,10 @@ function setupZoom() {
 function applyCal() {
   const wasRunning = cam.running;
   cam.setCalibration(cal);
-  if (!cal.fresh && !cal.sim && cam.ready) { const t = camThumb(); if (t) { cal.thumb = t; calWarn = ''; } }
+  if (!cal.fresh && !cal.sim && cam.ready) {
+    const t = camThumb(); if (t) { cal.thumb = t; calWarn = ''; }
+    try { const s = trackSnapshot(cam); if (s) cal.track = s; } catch { }
+  }
   LS.set('sipky.cal', cal);
   if (!cal.fresh && cam.ready && !wasRunning) cam.start(10);
   updateSources();
