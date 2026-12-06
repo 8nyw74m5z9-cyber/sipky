@@ -30,7 +30,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '6. 12. – 59';
+const VERSION = '6. 12. – 60';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -332,7 +332,15 @@ const fusion = new Fusion((tip, evs) => {
   else if (ev.type === 'change' && (game.turnDone || game.legOver)) { pullHint = true; renderGame(); }
 });
 setInterval(() => fusion.tick(), 150);
-let lastCamDart = 0, lastBounce = 0, lastNoDart = 0;
+let lastCamDart = 0, lastBounce = 0, lastNoDart = 0, lastBurst = null;
+// údaje pro přehrání hodu na počítači: kalibrace, rozměry zdroje, citlivost
+const truthMeta = () => ({ cal: cal && cal.pts, sens: cal && cal.sens, tipAdj: cal && cal.tipAdj, src: cam && [cam.srcW, cam.srcH], v: VERSION });
+// zkušební sada: hod se skutečnou polohou (potvrzenou nebo opravenou) + snímky před a po hodu
+function truthLog(e, real) {
+  if (!dbgOn() || !e || !e.burst) return;
+  const b = e.burst;
+  logSample(cam, { kind: 'truth', expect: 'dart', ev: b.ev ? b.ev.type : null, det: e.d ? dartLabel(e.d) : null, detXY: e.d ? [e.d.x, e.d.y] : null, axis: e.d && e.d.axis, fix: dartLabel(real), fixXY: [real.x, real.y], ...truthMeta(), ...b.info }, b.before, b.after);
+}
 function bounceOut() {
   lastCamDart = 0;
   replaceDart(game.turn.length - 1, { ...MISS, src: 'cam', bounce: true });
@@ -407,7 +415,17 @@ async function ensureCamera() {
     cam = new CameraUnit('local', onLocalEvent);
     // pohyb v terči, ze kterého nevznikla šipka: uložit snímek před a po do Ladění kamery (nejvýš jednou za 4 s)
     cam.onBurst = b => {
-      if (!dbgOn() || (screen !== 'check' && screen !== 'game') || (b.ev && b.ev.type === 'dart')) return;
+      lastBurst = { ...b, t: Date.now() };
+      // zkušební sada: v Kontrole kamery se ukládá každý hod se skutečnou polohou (viz truthLog), tady jen vytažení
+      if (screen === 'check' && chk) {
+        if (chk.darts.length >= 3 && (chk.toLogged || 0) < 2 && dbgOn()) {
+          chk.toLogged = (chk.toLogged || 0) + 1;
+          logSample(cam, { kind: 'truth', expect: 'takeout', ev: b.ev ? b.ev.type : null, ...truthMeta(), ...b.info }, b.before, b.after);
+          if (b.ev && b.ev.type === 'takeout') chk.toLogged = 9;
+        }
+        return;
+      }
+      if (!dbgOn() || screen !== 'game' || (b.ev && b.ev.type === 'dart')) return;
       if (b.ev && b.ev.type === 'takeout') return;
       if (Date.now() - lastNoDart < 4000) return;
       lastNoDart = Date.now();
@@ -792,7 +810,9 @@ function calStatus() {
 }
 function chkDart(d) {
   if (!chk || chk.darts.length >= 3) return;
-  chk.darts.push({ d, ok: null }); beep(990);
+  const bu = lastBurst && Date.now() - lastBurst.t < 3000 && !lastBurst.used ? lastBurst : null;
+  if (bu) bu.used = true;
+  chk.darts.push({ d, ok: null, burst: bu }); beep(990);
   renderCheck();
 }
 // zpřesnění hrotu: když opravíš šipku z kamery o kousek, změří se, o kolik byl hrot posunutý podél šipky,
@@ -813,13 +833,17 @@ function chkTap(x, y) {
   const f = makeDart(x, y, 'manual');
   if (chk.fixing === 'new') {
     if (chk.darts.length >= 3) return;
-    chk.darts.push({ d: null, ok: false, fix: f });
-    if (dbgOn()) logSample(cam, { ...dbgInfo('missed', null, f), check: true });
+    // nepoznaná šipka: poslední pohyb v terči, ze kterého šipka nevznikla
+    const nb = lastBurst && Date.now() - lastBurst.t < 60000 && !(lastBurst.ev && lastBurst.ev.type === 'dart') && !lastBurst.used ? lastBurst : null;
+    const ne = { d: null, ok: false, fix: f, burst: nb };
+    chk.darts.push(ne);
+    if (nb) { nb.used = true; truthLog(ne, f); ne.burst = null; }
+    else if (dbgOn()) logSample(cam, { ...dbgInfo('missed', null, f), check: true });
   } else {
     const e = chk.darts[chk.fixing]; if (!e) return;
     e.ok = false; e.fix = f;
     learnTip(e.d, f);
-    if (dbgOn()) logSample(cam, { ...dbgInfo('wrong', e.d, f), check: true });
+    if (e.burst) { truthLog(e, f); e.burst = null; } else if (dbgOn()) logSample(cam, { ...dbgInfo('wrong', e.d, f), check: true });
   }
   chk.fixing = null; renderCheck();
 }
@@ -2306,11 +2330,11 @@ const actions = {
     setup.players.push(gn); LS.set('sipky.setup', setup); renderSetup();
   },
   chkcheck: () => openCheck(null),
-  chkok: el => { const e = chk && chk.darts[+el.dataset.i]; if (e) { e.ok = true; renderCheck(); } },
+  chkok: el => { const e = chk && chk.darts[+el.dataset.i]; if (e) { e.ok = true; truthLog(e, e.d); e.burst = null; renderCheck(); } },
   chkbad: el => { if (chk) { chk.fixing = +el.dataset.i; renderCheck(); } },
   chkmiss: () => { if (chk) { chk.fixing = 'new'; renderCheck(); } },
   chkcancel: () => { if (chk) { chk.fixing = null; renderCheck(); } },
-  chkreset: () => { if (chk) { chk.darts = []; chk.fixing = null; chk.takeout = false; chk.cal = calStatus(); renderCheck(); } },
+  chkreset: () => { if (chk) { chk.darts = []; chk.fixing = null; chk.takeout = false; chk.toLogged = 0; chk.cal = calStatus(); renderCheck(); } },
   chkback: () => { chk = null; go('home'); },
   chkdone: () => {
     const V = chk && chkVerdict(), then = chk && chk.then;

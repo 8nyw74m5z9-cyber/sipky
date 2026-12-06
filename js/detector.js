@@ -148,7 +148,7 @@ export class Detector {
       if (!ev && this.lastDebug && this.lastDebug.comps === 0 && burst.frames <= 4 && burst.peak >= 3 * this.motionMin && burst.peak < 0.06 * this.roiSub.length) ev = { type: 'bounce' };
       // pro ladění: obraz před pohybem a co z něj vyšlo (aplikace uloží, když nevznikla šipka)
       const ld = this.lastDebug || {};
-      this.lastBurst = { ev, before, info: { comps: ld.comps, total: ld.total, why: ld.why, big: ld.big, frames: burst.frames, peak: burst.peak, T: this.T, minArea: this.minArea, boardPix: this.boardPix, motionMin: this.motionMin } };
+      this.lastBurst = { ev, before, after: px.slice(), info: { comps: ld.comps, total: ld.total, why: ld.why, big: ld.big, frames: burst.frames, peak: burst.peak, T: this.T, minArea: this.minArea, boardPix: this.boardPix, motionMin: this.motionMin } };
       return ev;
     }
     if (!this.sawMotion && this.stable % 40 === 0) return this.analyze(px, m, false);

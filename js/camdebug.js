@@ -2,15 +2,20 @@
 // uloží, co kamera viděla (snímek terče), co poznala a co bylo správně. Export jedním souborem pro doladění.
 import { mediaPut, mediaGet, mediaDel } from './media.js';
 
-const LIST = 'sipky.dbg', MAX = 80;
+const LIST = 'sipky.dbg', MAX = 120;
 export const loadDbg = () => { try { return JSON.parse(localStorage.getItem(LIST)) || []; } catch { return []; } };
 const saveDbg = l => localStorage.setItem(LIST, JSON.stringify(l));
 
 // kind: 'wrong' (kamera poznala jinak) | 'missed' (nepoznala, zadáno ručně) | 'extra' (šipka navíc, vráceno Zpět)
-export async function logSample(cam, info, before) {
+export async function logSample(cam, info, before, after) {
   try {
     let img = null;
-    if (cam && cam.canvas && cam.canvas.width) {
+    if (after && cam && cam.canvas && cam.canvas.width) {
+      // snímek po hodu z doby hodu (ne až z chvíle potvrzení)
+      const c = document.createElement('canvas'); c.width = cam.canvas.width; c.height = cam.canvas.height;
+      c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(after), c.width, c.height), 0, 0);
+      img = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
+    } else if (cam && cam.canvas && cam.canvas.width) {
       try { cam.grab(); } catch { }
       img = await new Promise(r => cam.canvas.toBlob(r, 'image/jpeg', 0.8));
     }
@@ -21,7 +26,7 @@ export async function logSample(cam, info, before) {
       try {
         const c = document.createElement('canvas'); c.width = meta.w; c.height = meta.h;
         c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(before), meta.w, meta.h), 0, 0);
-        const b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.8));
+        const b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
         if (b) { await mediaPut('dbg:' + id + ':b', b); meta.before = true; }
       } catch { }
     }

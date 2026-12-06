@@ -1,0 +1,48 @@
+<!doctype html><meta charset="utf-8"><title>Přehrání zkušební sady</title>
+<body style="font:14px system-ui;background:#111;color:#ddd"><pre id="out">Načítám…</pre>
+<script type="module">
+// Přehraje hody uložené v Kontrole kamery (kind 'truth', ladicí export z Nastavení) znovu detektorem a spočítá úspěšnost.
+// Použití: tools/replay.html?f=../_data/sipky_ladeni_XXX.json  (exporty se do repa nedávají – _data je v .gitignore)
+import { CameraUnit } from '../js/camera.js';
+import { scoreAt, dartLabel } from '../js/board.js';
+const out = document.getElementById('out'), log = t => { out.textContent += t + '\n'; };
+const f = new URLSearchParams(location.search).get('f');
+const load = b64 => new Promise(r => { const im = new Image(); im.onload = () => r(im); im.src = 'data:image/jpeg;base64,' + b64; });
+async function pixels(b64, w, h) { const im = await load(b64); const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.drawImage(im, 0, 0, w, h); return x.getImageData(0, 0, w, h).data; }
+window.replay = async (data, opts = {}) => {
+  const S = data.samples.filter(s => s.kind === 'truth' && s.jpeg && s.jpegBefore && s.cal && s.src);
+  const res = { n: 0, hit: 0, seg: 0, miss: 0, wrongEv: 0, err: [], to: 0, toN: 0, rows: [] };
+  for (const s of S) {
+    const c = document.createElement('canvas'); c.width = s.src[0]; c.height = s.src[1];
+    const u = new CameraUnit('r'); u.useSource(c); u.setCalibration({ pts: s.cal, side: 'auto', sens: s.sens ?? 0.5, tipAdj: s.tipAdj || 0 });
+    if (opts.setup) opts.setup(u.det);
+    if (u.canvas.width !== s.w || u.canvas.height !== s.h) { res.rows.push(`${s.id}: jiný výřez ${u.canvas.width}x${u.canvas.height} vs ${s.w}x${s.h}`); continue; }
+    const B = await pixels(s.jpegBefore, s.w, s.h), A = await pixels(s.jpeg, s.w, s.h);
+    const M = new Uint8ClampedArray(A); for (let i = 0; i < M.length; i += 4) { M[i] = 255 - M[i]; M[i + 1] = 255 - M[i + 1]; } // výrazný pohyb (ruka)
+    let cur = B; u.grab = () => cur;
+    const evs = [];
+    for (let i = 0; i < 8; i++) { const e = u.step(); if (e) evs.push(e); }
+    if (s.expect === 'takeout') u.det.nonEmpty = true;
+    cur = M; u.step(); cur = A;
+    for (let i = 0; i < 6; i++) { const e = u.step(); if (e) evs.push(e); }
+    const ev = evs.find(e => e.type === 'dart') || evs[evs.length - 1] || null;
+    if (s.expect === 'takeout') { res.toN++; if (evs.some(e => e.type === 'takeout')) res.to++; res.rows.push(`${s.id} vytažení: ${evs.map(e => e.type).join(',') || 'nic'}`); continue; }
+    res.n++;
+    const truth = s.fixXY, tl = s.fix;
+    if (!ev || ev.type !== 'dart') { res.miss++; res.rows.push(`${s.id} ${tl}: NEPOZNALA (${ev ? ev.type : 'nic'}; ${u.det.lastDebug && u.det.lastDebug.why})`); continue; }
+    const d = scoreAt(...ev.tip), lab = dartLabel(d), err = Math.hypot(ev.tip[0] - truth[0], ev.tip[1] - truth[1]);
+    res.err.push(err); if (lab === tl) res.hit++;
+    const t = scoreAt(...truth); if (d.seg === t.seg) res.seg++;
+    res.rows.push(`${s.id} ${tl}: ${lab} chyba ${err.toFixed(1)} mm${lab === tl ? '' : '  ✗'}`);
+  }
+  const med = a => { const x = [...a].sort((p, q) => p - q); return x.length ? x[x.length >> 1].toFixed(1) : '-'; };
+  res.summary = `šipky ${res.n}: přesně ${res.hit} (${Math.round(res.hit / (res.n || 1) * 100)} %), správná výseč ${res.seg}, nepoznané ${res.miss}, medián chyby ${med(res.err)} mm · vytažení ${res.to}/${res.toN}`;
+  return res;
+};
+if (f) {
+  const data = await (await fetch(f)).json();
+  window.data = data;
+  const r = await replay(data);
+  out.textContent = r.summary + '\n\n' + r.rows.join('\n');
+} else out.textContent = 'Zadej ?f=cesta k exportu';
+</script>
