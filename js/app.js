@@ -30,7 +30,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '6. 12. – 62';
+const VERSION = '6. 12. – 63';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -507,10 +507,12 @@ function reCalibrate(dartsIn) {
 }
 function calCheck(force) {
   if (!cal || cal.fresh || cal.sim || !cal.thumb || !cam || !cam.running) return;
-  if (!force && Date.now() - calChecked < 7500) return;
+  if (!force && Date.now() - calChecked < 10000) return;
   // nekontrolovat uprostřed pohybu (ruka před terčem)
   if (cam.det && (cam.det.sawMotion || cam.det.motion > cam.det.motionMin)) return;
-  const dartsIn = (game && screen === 'game' && (game.turn.length || game.turnDone)) || (screen === 'check' && chk && chk.darts.length > 0);
+  // jen s prázdným terčem (šipky by obraz zkreslily) – v61 to běželo i se šipkami a detekce se zasekla
+  if (game && (game.turn.length || game.turnDone)) return;
+  const dartsIn = false;
   calChecked = Date.now();
   const t = camThumb(); if (!t) return;
   let r = thumbCompare(cal.thumb, t);
@@ -524,7 +526,7 @@ function calCheck(force) {
   if (w !== calWarn) { calWarn = w; if (w) { toast(w, 4500); beep(440, 0.2); } if (screen === 'game') renderGame(); }
 }
 // kalibrace se hlídá průběžně ve hře i v Kontrole kamery
-setInterval(() => { if (screen === 'game' || screen === 'check') calCheck(false); }, 8000);
+setInterval(() => { if (screen === 'game') calCheck(false); }, 10000);
 
 // ---------- propojení telefonů ----------
 const coaches = new Set(); // připojené telefony s koučem
@@ -656,7 +658,9 @@ const tgl = (k, l) => `<div class="opt"><span>${l}</span><div class="seg yn"><bu
 // celý snímek z kamery (do 1280 px) pro ladění automatické kalibrace
 const autoShot = src => { const w = src.videoWidth || src.width, h = src.videoHeight || src.height, k = Math.min(1, 1280 / Math.max(w, h)); const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c; };
 const dbgOn = () => settings.camDebug && settings.useCam && cam && cam.running && cal && !cal.sim;
-const dbgInfo = (kind, a, b) => ({ kind, det: a ? dartLabel(a) : null, detXY: a ? [a.x, a.y] : null, fix: b ? dartLabel(b) : null, fixXY: b ? [b.x, b.y] : null, cal: cal && cal.pts, game: game && game.type });
+const dbgInfo = (kind, a, b) => ({ kind, det: a ? dartLabel(a) : null, detXY: a ? [a.x, a.y] : null, fix: b ? dartLabel(b) : null, fixXY: b ? [b.x, b.y] : null, cal: cal && cal.pts, game: game && game.type, v: VERSION, st: camState() });
+// stav kamery a detektoru pro ladění (proč šipku nevidí)
+const camState = () => { if (!cam) return null; const d = cam.det || {}, ld = d.lastDebug || {}; return { run: cam.running, ready: cam.ready, fps: cam.fps, black: cam.blackFrames || 0, motion: d.motion, motionMin: d.motionMin, saw: d.sawMotion, stable: d.stable, why: ld.why, burstAgo: lastBurst ? Math.round((Date.now() - lastBurst.t) / 1000) : null, burstEv: lastBurst && lastBurst.ev ? lastBurst.ev.type : null }; };
 function replaceDart(i, d) {
   const old = game.turn[i];
   if (old && old.src === 'cam') learnTip(old, d);

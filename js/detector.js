@@ -127,34 +127,7 @@ export class Detector {
       this.ref.set(px); this.empty.set(px); this.refMean = this.emptyMean = m; this.nonEmpty = false;
       return null;
     }
-    // klidný snímek bez posunu: naučit se, které pixely blikají samy (dírkovaná textura, aliasing) – mají pak vyšší práh
-    if (moving <= this.motionMin / 3 && !sx && !sy && (++this.noiseTick & 1)) {
-      const roi = this.roi, nz = this.noise, pv = this.prevFull;
-      if (pv) for (let k = 0; k < roi.length; k++) {
-        const i = roi[k], p = i * 4;
-        const d = Math.max(Math.abs(px[p] - pv[p] - o0), Math.abs(px[p + 1] - pv[p + 1] - o1), Math.abs(px[p + 2] - pv[p + 2] - o2));
-        nz[i] = d > nz[i] ? Math.min(25, 0.7 * nz[i] + 0.3 * d) : nz[i] * 0.97;
-      }
-    }
-    if (!this.prevFull) this.prevFull = px.slice(); else this.prevFull.set(px);
     if (moving > this.motionMin) { this.stable = 0; this.sawMotion = true; this.mFrames = (this.mFrames || 0) + 1; this.mPeak = Math.max(this.mPeak || 0, moving); return null; }
-    // rychlý dopad šipky často nedá dost „pohybu“ mezi dvěma snímky (šipka je v obraze malá a let trvá jeden snímek);
-    // proto se hlídá i rozdíl proti klidovému stavu: když najednou vyskočí, bere se to jako pohyb a vyhodnotí se –
-    // jinak by šipku za pár vteřin tiše převzalo pravidelné přenastavení klidového stavu a „zmizela“ by
-    if (!this.sawMotion) {
-      const ref = this.ref, rm = this.refMean, r0 = m[0] - rm[0], r1 = m[1] - rm[1], r2 = m[2] - rm[2];
-      const [rx, ry] = this.shiftR ? this.estShift(px, ref, r0, r1, r2) : [0, 0];
-      let cr = 0;
-      for (let k = 0; k < s.length; k++) {
-        const i = s[k], p = i * 4, Tp = T + Math.max(0, this.noise[i] - 6);
-        const d = Math.max(Math.abs(px[p] - ref[p] - r0), Math.abs(px[p + 1] - ref[p + 1] - r1), Math.abs(px[p + 2] - ref[p + 2] - r2));
-        if ((d > Tp || rx || ry) && this.tdiff(px, ref, i, r0, r1, r2, 1, rx, ry) > Tp) cr++;
-      }
-      const base = this.refBase || 0;
-      this.refCnt = cr;
-      if (cr > base + Math.max(12, this.motionMin * 0.5)) { this.stable = 0; this.sawMotion = true; this.mFrames = (this.mFrames || 0) + 1; this.refBase = cr; return null; }
-      this.refBase = base * 0.9 + cr * 0.1; // pomalé změny (světlo) se vstřebají
-    }
     this.stable++;
     if (this.sawMotion && this.stable >= this.stableFrames) {
       this.sawMotion = false;
@@ -162,15 +135,13 @@ export class Detector {
       const before = this.ref.slice();
       let ev = this.analyze(px, m, true);
       // odražená šipka: krátký malý pohyb v terči (jen let šipky), po kterém se terč nezměnil
-      // (i nezabodnutá šipka nebo let vedle terče): krátký pohyb, který nebyl ruka (ta je velká a dlouhá), a v terči nic nového
-      const ldb = this.lastDebug;
-      if (!ev && ldb && ldb.comps === 0 && burst.frames <= 6 && burst.peak >= 2 * this.motionMin && burst.peak < 0.06 * this.roiSub.length) ev = { type: 'bounce' };
+      if (!ev && this.lastDebug && this.lastDebug.comps === 0 && burst.frames <= 4 && burst.peak >= 3 * this.motionMin && burst.peak < 0.06 * this.roiSub.length) ev = { type: 'bounce' };
       // pro ladění: obraz před pohybem a co z něj vyšlo (aplikace uloží, když nevznikla šipka)
       const ld = this.lastDebug || {};
       this.lastBurst = { ev, before, after: px.slice(), info: { comps: ld.comps, total: ld.total, why: ld.why, big: ld.big, frames: burst.frames, peak: burst.peak, T: this.T, minArea: this.minArea, boardPix: this.boardPix, motionMin: this.motionMin } };
       return ev;
     }
-    if (!this.sawMotion && this.stable % 40 === 0) return this.analyze(px, m, false);
+    if (!this.sawMotion && this.stable % 15 === 0) return this.analyze(px, m, false);
     return null;
   }
 
@@ -207,7 +178,7 @@ export class Detector {
     for (let k = 0; k < roi.length; k++) {
       const i = roi[k], p = i * 4;
       const d = Math.max(Math.abs(px[p] - base[p] - o0), Math.abs(px[p + 1] - base[p + 1] - o1), Math.abs(px[p + 2] - base[p + 2] - o2));
-      const Tp = T + Math.max(0, this.noise[i] - 6);
+      const Tp = T; // mapa šumu (v56–62) zvedala práh na dírkovaném terči tak, že šipka zmizela – zrušeno
       if ((d > Tp || sx || sy) && (!R && !sx && !sy ? d > Tp : this.tdiff(px, base, i, o0, o1, o2, R, sx, sy) > Tp)) { out[i] = 1; cnt++; }
     }
     return cnt;
@@ -292,9 +263,15 @@ export class Detector {
         ev = this.dartFrom(this.collinear(small, sig[0]), px);
       } else if (hadMotion && total > 0.02 * this.boardPix) {
         ev = { type: 'change' };
+      } else if (!hadMotion && total < 0.05 * this.boardPix && sig[0].length >= 0.6 * total && sig[0].length >= 2 * this.minArea) {
+        // rychlá šipka bez zachyceného pohybu (let trval méně než snímek): dřív ji tiché přenastavení vzalo jako součást terče
+        // a už ji nikdy neohlásilo; teď se ohlásí, je-li změna podlouhlá jako šipka (světlo/expozice dá rozlehlou nebo kulatou skvrnu)
+        const small = comps.filter(c => c.length >= Math.max(6, this.minArea / 5));
+        const d = this.dartFrom(this.collinear(small, sig[0]), px);
+        if (d && d.type === 'dart' && d.len >= 20) ev = d;
       }
     }
-    this.ref.set(px); this.refMean = m; this.refBase = 0;
+    this.ref.set(px); this.refMean = m;
     if (ev && ev.type === 'takeout') { this.empty.set(px); this.emptyMean = m; this.nonEmpty = false; }
     else if (ev && (ev.type === 'dart' || ev.type === 'change')) this.nonEmpty = true;
     const why = ev ? ev.type + (ev.why ? ':' + ev.why : '') : !sig.length ? 'žádná změna nad prahem' : !hadMotion ? 'bez pohybu' : total >= 0.15 * this.boardPix ? 'změna moc velká' : sig[0].length < 0.45 * total ? 'změna roztříštěná' : 'malá změna';
@@ -398,7 +375,7 @@ export class Detector {
       let tipIsA = footSure ? dA <= dB : wide ? wA < wB : dA <= dB;
       // hrot musí být v terči: vyšel-li „hrot“ za okrajem a druhý konec uvnitř, je to obráceně (letka trčí přes okraj)
       const rA = Math.hypot(bA[0], bA[1]), rB = Math.hypot(bB[0], bB[1]), rT = tipIsA ? rA : rB, rF = tipIsA ? rB : rA;
-      if (rT > 172 && rF < rT - 15) tipIsA = !tipIsA;
+      if (rT > 230 && rF < rT - 15) tipIsA = !tipIsA; // jen zjevný nesmysl – šipka zapíchnutá mimo výseče má hrot venku právem
       this.lastTipCue = { footSure, wide, wA, wB, dA: Math.round(dA), dB: Math.round(dB) };
       if (tipIsA) { tipImg = A; flImg = B; dir = [-ux, -uy]; } else { tipImg = B; flImg = A; dir = [ux, uy]; }
       // dohledat tenký hrot nižším prahem
