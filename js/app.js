@@ -29,7 +29,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '6. 12. – 51';
+const VERSION = '6. 12. – 52';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -330,7 +330,7 @@ const fusion = new Fusion((tip, evs) => {
   else if (ev.type === 'change' && (game.turnDone || game.legOver)) { pullHint = true; renderGame(); }
 });
 setInterval(() => fusion.tick(), 150);
-let lastCamDart = 0, lastBounce = 0;
+let lastCamDart = 0, lastBounce = 0, lastNoDart = 0;
 function bounceOut() {
   lastCamDart = 0;
   replaceDart(game.turn.length - 1, { ...MISS, src: 'cam', bounce: true });
@@ -401,7 +401,17 @@ function updateSources() {
 }
 
 async function ensureCamera() {
-  if (!cam) cam = new CameraUnit('local', onLocalEvent);
+  if (!cam) {
+    cam = new CameraUnit('local', onLocalEvent);
+    // pohyb v terči, ze kterého nevznikla šipka: uložit snímek před a po do Ladění kamery (nejvýš jednou za 4 s)
+    cam.onBurst = b => {
+      if (!dbgOn() || (screen !== 'check' && screen !== 'game') || (b.ev && b.ev.type === 'dart')) return;
+      if (b.ev && b.ev.type === 'takeout') return;
+      if (Date.now() - lastNoDart < 4000) return;
+      lastNoDart = Date.now();
+      logSample(cam, { kind: 'nodart', ev: b.ev ? b.ev.type : null, ...b.info, screen }, b.before);
+    };
+  }
   if (!cam.source) {
     if (settings.source === 'sim') {
       simWorld = new SimWorld();
@@ -754,7 +764,7 @@ function chkLive() {
   if (!el || screen !== 'check') { clearInterval(chkLiveT); chkLiveT = null; return; }
   if (!cam || !cam.running) { el.textContent = 'Kamera: neběží'; return; }
   const d = cam.det, ld = d.lastDebug, ev = ld && ld.ev;
-  const what = !ld ? 'zatím nic' : ev ? ({ dart: 'šipka', change: 'změna (ne šipka)', takeout: 'vytažení', bounce: 'odraz' }[ev.type] || ev.type) : ld.comps ? `${ld.comps} skvrn, bez šipky` : 'beze změny';
+  const what = !ld ? 'zatím nic' : ev && ev.type === 'dart' ? 'šipka' : ld.why || 'beze změny';
   el.textContent = `Kamera ${cam.fps} sn/s · pohyb ${d.motion || 0}/${d.motionMin} · naposledy: ${what}`;
 }
 function calStatus() {

@@ -81,9 +81,13 @@ export class Detector {
     if (this.sawMotion && this.stable >= this.stableFrames) {
       this.sawMotion = false;
       const burst = { frames: this.mFrames || 0, peak: this.mPeak || 0 }; this.mFrames = 0; this.mPeak = 0;
-      const ev = this.analyze(px, m, true);
+      const before = this.ref.slice();
+      let ev = this.analyze(px, m, true);
       // odražená šipka: krátký malý pohyb v terči (jen let šipky), po kterém se terč nezměnil
-      if (!ev && this.lastDebug && this.lastDebug.comps === 0 && burst.frames <= 4 && burst.peak < 0.06 * this.roiSub.length) return { type: 'bounce' };
+      if (!ev && this.lastDebug && this.lastDebug.comps === 0 && burst.frames <= 4 && burst.peak < 0.06 * this.roiSub.length) ev = { type: 'bounce' };
+      // pro ladění: obraz před pohybem a co z něj vyšlo (aplikace uloží, když nevznikla šipka)
+      const ld = this.lastDebug || {};
+      this.lastBurst = { ev, before, info: { comps: ld.comps, total: ld.total, why: ld.why, big: ld.big, frames: burst.frames, peak: burst.peak, T: this.T, minArea: this.minArea, boardPix: this.boardPix, motionMin: this.motionMin } };
       return ev;
     }
     if (!this.sawMotion && this.stable % 40 === 0) return this.analyze(px, m, false);
@@ -201,7 +205,8 @@ export class Detector {
     }
     this.ref.set(px); this.refMean = m;
     if (ev && ev.type === 'takeout') { this.empty.set(px); this.emptyMean = m; }
-    this.lastDebug = { comps: sig.length, total, ev };
+    const why = ev ? ev.type + (ev.why ? ':' + ev.why : '') : !sig.length ? 'žádná změna nad prahem' : !hadMotion ? 'bez pohybu' : total >= 0.15 * this.boardPix ? 'změna moc velká' : sig[0].length < 0.45 * total ? 'změna roztříštěná' : 'malá změna';
+    this.lastDebug = { comps: sig.length, total, ev, why, big: sig.slice(0, 5).map(c => c.length) };
     if (ev) this.lastEv = ev;
     return ev;
   }
@@ -262,7 +267,7 @@ export class Detector {
     const th = 0.5 * Math.atan2(2 * sxy, sxx - syy);
     // velká kulatá skvrna (ruka, stín, odlesk) není šipka – šipka je z boku protáhlá
     const tr = sxx + syy, dt = Math.sqrt(Math.max(0, (sxx - syy) ** 2 + 4 * sxy * sxy)), l1 = (tr + dt) / 2, l2 = Math.max(1e-6, (tr - dt) / 2);
-    if (pix.length > 0.02 * this.boardPix && Math.sqrt(l1 / l2) < 1.6) return { type: 'change' };
+    if (pix.length > 0.02 * this.boardPix && Math.sqrt(l1 / l2) < 1.6) return { type: 'change', why: 'kulatá skvrna' };
     const ux = Math.cos(th), uy = Math.sin(th);
     let tmin = Infinity, tmax = -Infinity;
     const ts = new Float32Array(pix.length);

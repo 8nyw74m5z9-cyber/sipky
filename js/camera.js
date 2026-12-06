@@ -153,6 +153,7 @@ export class CameraUnit {
   step() {
     if (!this.ready) return null;
     const ev = this.det.process(this.grab());
+    if (this.det.lastBurst) { const b = this.det.lastBurst; this.det.lastBurst = null; this.onBurst && this.onBurst(b); }
     if (ev) this.onEvent && this.onEvent(ev, this.id);
     return ev;
   }
