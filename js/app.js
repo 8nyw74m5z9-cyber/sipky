@@ -30,7 +30,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '6. 12. – 66';
+const VERSION = '6. 12. – 67';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -337,7 +337,7 @@ const fusion = new Fusion((tip, evs) => {
 setInterval(() => fusion.tick(), 150);
 let lastCamDart = 0, lastBounce = 0, lastNoDart = 0, lastBurst = null;
 // údaje pro přehrání hodu na počítači: kalibrace, rozměry zdroje, citlivost
-const truthMeta = () => ({ cal: cal && cal.pts, sens: cal && cal.sens, tipAdj: cal && cal.tipAdj, src: cam && [cam.srcW, cam.srcH], v: VERSION });
+const truthMeta = () => ({ cal: cal && cal.pts, sens: cal && cal.sens, tipAdj2: cal && (cal.tipAdj2 ?? 3), src: cam && [cam.srcW, cam.srcH], v: VERSION });
 // zkušební sada: hod se skutečnou polohou (potvrzenou nebo opravenou) + snímky před a po hodu
 function truthLog(e, real) {
   if (!dbgOn() || !e || !e.burst) return;
@@ -841,11 +841,12 @@ function learnTip(old, fix) {
   const dx = fix.x - old.x, dy = fix.y - old.y;
   if (Math.hypot(dx, dy) > 30) return;
   const along = -(dx * old.axis[0] + dy * old.axis[1]);
-  const h = (cal.tipHist || []).concat([+along.toFixed(1)]).slice(-12);
+  // v67: opravy klepnutím jsou nepřesné (±2 cm), proto až od 5 oprav a jen v rozmezí 0–10 mm (staré tipAdj 12 mm přestřelovalo)
+  const h = (cal.tipHist2 || []).concat([+along.toFixed(1)]).slice(-15);
   const med = [...h].sort((a, b) => a - b)[h.length >> 1];
-  cal.tipHist = h; cal.tipAdj = h.length >= 2 ? Math.max(-5, Math.min(25, med)) : 0;
+  cal.tipHist2 = h; cal.tipAdj2 = h.length >= 5 ? Math.max(0, Math.min(10, med)) : 3;
   LS.set('sipky.cal', cal);
-  if (cam) cam.det.tipExtend = cal.tipAdj;
+  if (cam) cam.det.tipExtend = cal.tipAdj2;
 }
 function chkTap(x, y) {
   if (!chk || chk.fixing == null) return;

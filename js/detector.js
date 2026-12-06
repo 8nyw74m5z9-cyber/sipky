@@ -3,7 +3,7 @@
 export class Detector {
   constructor() {
     this.sens = 0.5;
-    this.tipExtend = 1.5; // mm, hrot je kousek zabodnutý
+    this.tipExtend = 3; // mm, hrot je kousek zabodnutý (přehrání v66: 0–8 mm skoro stejné, 12 mm přestřeluje)
     this.stableFrames = 3;
     this.shiftR = 1; // pohyb: po vyrovnání posunu celého obrazu ještě tolerance ±1 px (dírky elektronického terče, rozmazání)
     this.maskR = 0; // maska změn pro šipku: jen vyrovnání posunu, bez tolerance (tenký dřík by jinak zmizel)
@@ -252,7 +252,13 @@ export class Detector {
         // šipka jen po pohybu: bez pohybu jde o pomalou změnu světla/expozice, ta se jen tiše vezme jako nový stav
         // šipka se může rozpadnout (tmavý dřík na tmavém poli) – přidat kusy ležící na stejné přímce
         const small = comps.filter(c => c.length >= Math.max(6, this.minArea / 5));
-        ev = this.dartFrom(this.collinear(small, sig[0]), px);
+        const set = this.collinear(small, sig[0]);
+        ev = this.dartFrom(set, px);
+        // delší než šipka (> maxLen mm) = přilepený cizí kus v ose: znovu jen souvislá část kolem nejhustšího místa
+        if (ev && ev.type === 'dart' && ev.len > (this.maxLen ?? 190)) {
+          const g = this.trimGap; this.trimGap = 3; const e2 = this.dartFrom(set, px); this.trimGap = g;
+          if (e2 && e2.type === 'dart' && e2.len >= 40) ev = e2;
+        }
       } else if (hadMotion && total > 0.02 * this.boardPix) {
         ev = { type: 'change' };
       }
@@ -324,8 +330,26 @@ export class Detector {
     if (pix.length > 0.02 * this.boardPix && Math.sqrt(l1 / l2) < 1.6) return { type: 'change', why: 'kulatá skvrna' };
     const ux = Math.cos(th), uy = Math.sin(th);
     let tmin = Infinity, tmax = -Infinity;
-    const ts = new Float32Array(pix.length);
+    let ts = new Float32Array(pix.length);
     pix.forEach((k, i) => { const t = (k % cw - mx) * ux + (((k / cw) | 0) - my) * uy; ts[i] = t; if (t < tmin) tmin = t; if (t > tmax) tmax = t; });
+    // ořez řídkého šumu na koncích: od nejhustšího místa podél osy dál jen přes mezery do trimGap px
+    // (dírkovaný terč a drobný posun dávají osamělé body v ose za hrotem – konec šipky pak „přestřelí“)
+    const G = this.trimGap ?? 0;
+    if (G > 0 && tmax - tmin > 8) {
+      const nb = Math.ceil(tmax - tmin) + 1, hist = new Uint16Array(nb);
+      for (let i = 0; i < ts.length; i++) hist[Math.floor(ts[i] - tmin)]++;
+      let pk = 0; for (let b = 1; b < nb; b++) if (hist[b] > hist[pk]) pk = b;
+      let lo = pk, hi = pk;
+      for (let b = pk - 1, g = 0; b >= 0; b--) { if (hist[b]) { lo = b; g = 0; } else if (++g > G) break; }
+      for (let b = pk + 1, g = 0; b < nb; b++) { if (hist[b]) { hi = b; g = 0; } else if (++g > G) break; }
+      const a0 = tmin + lo, a1 = tmin + hi + 1;
+      if (a0 > tmin || a1 < tmax) {
+        const keep = []; const kt = [];
+        pix.forEach((k, i) => { if (ts[i] >= a0 && ts[i] < a1) { keep.push(k); kt.push(ts[i]); } });
+        pix = keep; ts = Float32Array.from(kt);
+        tmin = Infinity; tmax = -Infinity; for (const t of ts) { if (t < tmin) tmin = t; if (t > tmax) tmax = t; }
+      }
+    }
     const len = tmax - tmin;
     const band = Math.max(2, 0.05 * len);
     const endAvg = (side) => {
@@ -358,10 +382,29 @@ export class Detector {
       if (rT > 172 && rF < rT - 15) tipIsA = !tipIsA;
       this.lastTipCue = { footSure, wide, wA, wB, dA: Math.round(dA), dB: Math.round(dB) };
       if (tipIsA) { tipImg = A; flImg = B; dir = [-ux, -uy]; } else { tipImg = B; flImg = A; dir = [ux, uy]; }
+      // konec hrotu = první souvislý úsek od špičky (dW px, z nich aspoň dW-1 obsazených); osamělé body šumu za hrotem se přeskočí
+      const dW = this.densW ?? 5;
+      if (dW > 1) {
+        const nb = Math.ceil(len) + 1, hist = new Uint16Array(nb);
+        for (let i = 0; i < ts.length; i++) hist[Math.min(nb - 1, Math.floor(ts[i] - tmin))]++;
+        const occ = b => (b >= 0 && b < nb && hist[b] > 0) ? 1 : 0;
+        let cut = 0;
+        for (let k = 0; k < nb; k++) {
+          const b = tipIsA ? k : nb - 1 - k; let n = 0;
+          for (let j = 0; j < dW; j++) n += occ(tipIsA ? b + j : b - j);
+          if (n >= dW - 1) { cut = k; break; }
+        }
+        if (cut > 0 && cut < len * 0.4) {
+          const lim = tipIsA ? tmin + cut : tmax - cut;
+          let sx = 0, sy = 0, c = 0;
+          pix.forEach((k, i) => { const t = ts[i]; if (tipIsA ? (t >= lim && t <= lim + band) : (t <= lim && t >= lim - band)) { sx += k % cw; sy += (k / cw) | 0; c++; } });
+          if (c) tipImg = [sx / c, sy / c];
+        }
+      }
       // dohledat tenký hrot nižším prahem
-      const Tl = this.T * 0.55, ref = this.ref;
+      const Tl = this.T * (this.walkK ?? 0.55), ref = this.ref;
       let last = tipImg, miss = 0;
-      for (let s = 1; s < 40; s++) {
+      for (let s = 1; s < (this.walkMax ?? 40); s++) {
         const x = tipImg[0] + dir[0] * s, y = tipImg[1] + dir[1] * s;
         let hit = false;
         for (const o of [0, -1, 1]) {

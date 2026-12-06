@@ -158,7 +158,7 @@ export class CameraUnit {
     this.hiBefore = null;
     this.canvas.width = cw; this.canvas.height = ch;
     this.det.sens = this.cal.sens ?? 0.5;
-    this.det.tipExtend = this.cal.tipAdj || 0; // doladěno podle oprav (app.js learnTip)
+    this.det.tipExtend = this.cal.tipAdj2 ?? 3; // hrot je kousek zabodnutý; doladěno podle oprav (app.js learnTip, v67 nové počítání)
     this.det.configure(cw, ch, (i, j) => apply(Hi2b, x0 + i * s, y0 + j * s), foot);
     this.ready = true;
   }
@@ -213,7 +213,8 @@ export class CameraUnit {
     // hrot se jen prodlužuje (zmenšený obraz vidí konec šipky, skutečný hrot bývá dál), nejvýš o 35 mm
     const sNew = Math.max(-35, Math.min(0, last));
     const tip = [T0[0] + ax * sNew - ax * ext, T0[1] + ay * sNew - ay * ext];
-    ev.tipLo = ev.tip; ev.tip = tip; ev.hiShift = +(-sNew).toFixed(1);
+    // v67: posun se jen zaznamená – na ostrých snímcích z v66 byl celý obraz mezi snímky posunutý, prodloužení by bylo náhodné
+    ev.hiShift = +(-sNew).toFixed(1); if (this.hiApply) { ev.tipLo = ev.tip; ev.tip = tip; }
     // ostrý výřez kolem hrotu do ladění (256×256)
     const [cx, cy] = toHi(tip[0], tip[1]), S = 256, x0 = Math.max(0, Math.min(W - S, Math.round(cx - S / 2))), y0 = Math.max(0, Math.min(Hh - S, Math.round(cy - S / 2)));
     const cut = src => { const out = new Uint8ClampedArray(S * S * 4); for (let j = 0; j < S; j++) out.set(src.subarray(((y0 + j) * W + x0) * 4, ((y0 + j) * W + x0 + S) * 4), j * S * 4); return out; };

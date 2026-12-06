@@ -14,7 +14,7 @@ window.replay = async (data, opts = {}) => {
   const res = { n: 0, hit: 0, seg: 0, miss: 0, wrongEv: 0, err: [], to: 0, toN: 0, rows: [] };
   for (const s of S) {
     const c = document.createElement('canvas'); c.width = s.src[0]; c.height = s.src[1];
-    const u = new CameraUnit('r'); u.useSource(c); u.setCalibration({ pts: s.cal, side: 'auto', sens: s.sens ?? 0.5, tipAdj: s.tipAdj || 0 });
+    const u = new CameraUnit('r'); u.useSource(c); u.setCalibration({ pts: s.cal, side: 'auto', sens: s.sens ?? 0.5, ...(s.tipAdj2 != null ? { tipAdj2: s.tipAdj2 } : {}) });
     if (opts.setup) opts.setup(u.det);
     if (u.canvas.width !== s.w || u.canvas.height !== s.h) { res.rows.push(`${s.id}: jiný výřez ${u.canvas.width}x${u.canvas.height} vs ${s.w}x${s.h}`); continue; }
     const B = await pixels(s.jpegBefore, s.w, s.h), A = await pixels(s.jpeg, s.w, s.h);
