@@ -118,8 +118,7 @@ export class Detector {
     for (let k = 0; k < s.length; k++) {
       const p = s[k] * 4;
       const d = Math.max(Math.abs(px[p] - prev[p] - o0), Math.abs(px[p + 1] - prev[p + 1] - o1), Math.abs(px[p + 2] - prev[p + 2] - o2));
-      const Tp = T + this.noise[s[k]];
-      if ((d > Tp || sx || sy) && (!R ? d > Tp : this.tdiff(px, prev, s[k], o0, o1, o2, R, sx, sy) > Tp)) moving++;
+      if ((d > T || sx || sy) && (!R ? d > T : this.tdiff(px, prev, s[k], o0, o1, o2, R, sx, sy) > T)) moving++;
     }
     this.prev.set(px); this.prevMean = m;
     this.motion = moving;
@@ -129,12 +128,12 @@ export class Detector {
       return null;
     }
     // klidný snímek bez posunu: naučit se, které pixely blikají samy (dírkovaná textura, aliasing) – mají pak vyšší práh
-    if (moving <= this.motionMin && !sx && !sy && (++this.noiseTick & 1)) {
+    if (moving <= this.motionMin / 3 && !sx && !sy && (++this.noiseTick & 1)) {
       const roi = this.roi, nz = this.noise, pv = this.prevFull;
       if (pv) for (let k = 0; k < roi.length; k++) {
         const i = roi[k], p = i * 4;
         const d = Math.max(Math.abs(px[p] - pv[p] - o0), Math.abs(px[p + 1] - pv[p + 1] - o1), Math.abs(px[p + 2] - pv[p + 2] - o2));
-        nz[i] = d > nz[i] ? Math.min(60, 0.5 * nz[i] + 0.5 * d) : nz[i] * 0.985;
+        nz[i] = d > nz[i] ? Math.min(25, 0.7 * nz[i] + 0.3 * d) : nz[i] * 0.97;
       }
     }
     if (!this.prevFull) this.prevFull = px.slice(); else this.prevFull.set(px);
@@ -189,7 +188,7 @@ export class Detector {
     for (let k = 0; k < roi.length; k++) {
       const i = roi[k], p = i * 4;
       const d = Math.max(Math.abs(px[p] - base[p] - o0), Math.abs(px[p + 1] - base[p + 1] - o1), Math.abs(px[p + 2] - base[p + 2] - o2));
-      const Tp = T + 1.5 * this.noise[i];
+      const Tp = T + Math.max(0, this.noise[i] - 6);
       if ((d > Tp || sx || sy) && (!R && !sx && !sy ? d > Tp : this.tdiff(px, base, i, o0, o1, o2, R, sx, sy) > Tp)) { out[i] = 1; cnt++; }
     }
     return cnt;
