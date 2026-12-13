@@ -30,7 +30,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '6. 12. – 67';
+const VERSION = '13. 12. – 68';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -97,7 +97,24 @@ function toast(t, ms = 2200) {
 
 // ---------- zvuk a hlas ----------
 let actx = null;
+// iOS: relace „playback“ = hraje přes reproduktor naplno a i se ztlumeným přepínačem
+// (bez ní se při zapnutém mikrofonu přepne na tichý režim hovoru); při hlasovém ovládání se nechá na systému
+function audioSessionMode() {
+  try { if (navigator.audioSession) navigator.audioSession.type = settings.voiceCtl ? 'auto' : 'playback'; } catch { }
+}
+// společný výstup všech zvuků: zesílení podle nastavení + omezovač, aby hlasitější zvuk nechrčel
+let outNode = null;
+function audioOut() {
+  if (!outNode) {
+    const g = actx.createGain(), c = actx.createDynamicsCompressor();
+    c.threshold.value = -14; c.knee.value = 6; c.ratio.value = 12; c.attack.value = 0.003; c.release.value = 0.15;
+    g.connect(c); c.connect(actx.destination); outNode = g;
+  }
+  outNode.gain.value = settings.volume ?? 2;
+  return outNode;
+}
 function unlockAudio() {
+  audioSessionMode();
   if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch { } }
   if (actx && actx.state === 'suspended') actx.resume();
   if (window.speechSynthesis && !unlockAudio.done) { unlockAudio.done = true; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }
@@ -106,7 +123,7 @@ function beep(freq = 880, dur = 0.08) {
   if (!settings.sound || !actx) return;
   const o = actx.createOscillator(), g = actx.createGain();
   o.frequency.value = freq; g.gain.value = 0.15;
-  o.connect(g); g.connect(actx.destination);
+  o.connect(g); g.connect(audioOut());
   o.start(); g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur); o.stop(actx.currentTime + dur + 0.02);
 }
 // hlas: vybraný v nastavení (jinak první český), rychlost a výška
@@ -147,7 +164,7 @@ async function playSound(key) {
   }
   if (actx.state === 'suspended') await actx.resume().catch(() => { });
   return new Promise(res => {
-    const s = actx.createBufferSource(); s.buffer = buf; s.connect(actx.destination);
+    const s = actx.createBufferSource(); s.buffer = buf; s.connect(audioOut());
     s.onended = () => res(true); s.start();
     setTimeout(() => res(true), Math.min(15, buf.duration) * 1000 + 200);
   });
@@ -164,7 +181,7 @@ const vc = new VoiceControl((p, text) => {
   toast(`Slyším: ${text}`, 1200);
 }, st => { vcState = st; if (st === 'denied') toast('Mikrofon není povolený'); updateCamChips(); });
 vc.mute = () => !!(window.speechSynthesis && speechSynthesis.speaking);
-function vcRun() { if (screen === 'game' && settings.voiceCtl && !vc.on && vcState !== 'denied') vc.start(); else if (!settings.voiceCtl && vc.on) vc.stop(); }
+function vcRun() { audioSessionMode(); if (screen === 'game' && settings.voiceCtl && !vc.on && vcState !== 'denied') vc.start(); else if (!settings.voiceCtl && vc.on) vc.stop(); }
 
 // ---------- nejlepší momenty (video) ----------
 const hl = new Highlights();
@@ -194,7 +211,7 @@ async function clipBuf(name) {
   return clipCache.get(name);
 }
 let neuralSeq = 0;
-function playBuf(buf) { return new Promise(res => { const s = actx.createBufferSource(); s.buffer = buf; s.connect(actx.destination); s.onended = res; s.start(); }); }
+function playBuf(buf) { return new Promise(res => { const s = actx.createBufferSource(); s.buffer = buf; s.connect(audioOut()); s.onended = res; s.start(); }); }
 function speakP(t, lang) {
   return new Promise(res => {
     if (!t || !settings.voice || !window.speechSynthesis) return res();
@@ -1873,7 +1890,7 @@ function woPrime() {
   unlockAudio();
   if (!woAudio) {
     woAudio = new Audio(); woAudio.playsInline = true; woAudio.setAttribute('playsinline', ''); woAudio.preload = 'auto';
-    try { if (actx) { woGain = actx.createGain(); actx.createMediaElementSource(woAudio).connect(woGain); woGain.connect(actx.destination); } } catch { woGain = null; }
+    try { if (actx) { woGain = actx.createGain(); actx.createMediaElementSource(woAudio).connect(woGain); woGain.connect(audioOut()); } } catch { woGain = null; }
   }
   woAudio.src = silentUrl(); woAudio.play().catch(() => { });
 }
@@ -2145,7 +2162,7 @@ function renderSettings() {
   renderPacks(); // doplní se asynchronně po vykreslení
   const sw = (k, l) => tgl(k, l);
   app.innerHTML = `<div class="page"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Nastavení</h2></header>
-    ${sw('voice', 'Hlásit skóre hlasem')}${sw('sound', 'Pípnutí při zásahu')}${sw('useCam', 'Počítat kamerou')}${sw('bounce', 'Nezabodnutá nebo letící mimo šipka = 0')}${sw('clips', 'Ukládat videa nejlepších momentů')}${sw('neural', 'Volač nahraným hlasem (kvalitní britský, X01)')}<div id="packs" class="packs"></div>${VoiceControl.supported ? sw('voiceCtl', 'Hlasové ovládání (další, zpět, mimo, treble dvacet…)') : ''}${sw('walkon', 'Nástupy hráčů (hudba a hlasatel)')}
+    <div class="opt"><span>Hlasitost <b id="volv">${Math.round((settings.volume ?? 2) * 100)} %</b></span><input id="vvol" type="range" min="1" max="4" step="0.25" value="${settings.volume ?? 2}"></div>${sw('voice', 'Hlásit skóre hlasem')}${sw('sound', 'Pípnutí při zásahu')}${sw('useCam', 'Počítat kamerou')}${sw('bounce', 'Nezabodnutá nebo letící mimo šipka = 0')}${sw('clips', 'Ukládat videa nejlepších momentů')}${sw('neural', 'Volač nahraným hlasem (kvalitní britský, X01)')}<div id="packs" class="packs"></div>${VoiceControl.supported ? sw('voiceCtl', 'Hlasové ovládání (další, zpět, mimo, treble dvacet…)') : ''}${sw('walkon', 'Nástupy hráčů (hudba a hlasatel)')}
     <h3>Volač a komentátor (X01)</h3>
     <div class="opt"><span>Volač</span><div class="seg"><button class="${settings.caller !== 'en' ? 'sel' : ''}" data-act="setv" data-k="caller" data-v="cs">Česky</button><button class="${settings.caller === 'en' ? 'sel' : ''}" data-act="setv" data-k="caller" data-v="en">Anglicky (jako v TV)</button></div></div>
     ${settings.caller !== 'en' ? `<div class="opt"><span>Čísla říkat</span><div class="seg"><button class="${settings.numLang !== 'cs' ? 'sel' : ''}" data-act="setv" data-k="numLang" data-v="en">Anglicky</button><button class="${settings.numLang === 'cs' ? 'sel' : ''}" data-act="setv" data-k="numLang" data-v="cs">Česky</button></div></div>` : ''}
@@ -2590,6 +2607,7 @@ document.addEventListener('change', e => {
   if (id === 'vsel_en') { settings.voiceEnURI = e.target.value || null; saveSettings(); return; }
   if (id === 'mstart') { const v = Math.max(0, Math.round(+e.target.value || 0)); updateProfile(profEdit, p => { if (p.music) p.music.start = v; }); return; }
   if (id === 'vsel') { settings.voiceURI = e.target.value || null; saveSettings(); return; }
+  if (id === 'vvol') { settings.volume = +e.target.value; saveSettings(); const v = document.getElementById('volv'); if (v) v.textContent = Math.round(settings.volume * 100) + ' %'; if (actx) { audioOut(); beep(880, 0.12); } return; }
   if (id === 'vrate' || id === 'vpitch') { settings[id === 'vrate' ? 'rate' : 'pitch'] = +e.target.value; saveSettings(); renderSettings(); return; }
   if (id === 'bkfile' && e.target.files[0]) {
     e.target.files[0].text().then(async t => {
