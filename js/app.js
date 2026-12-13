@@ -30,7 +30,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '13. 12. – 71';
+const VERSION = '13. 12. – 72';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -2295,7 +2295,7 @@ const actions = {
   },
   padd: () => { if (setup.players.length >= 8) return toast('Nejvíc 8 hráčů'); let k = 1; while (setup.players.includes('Host ' + k)) k++; setup.players.push('Host ' + k); LS.set('sipky.setup', setup); renderSetup(); },
   setpack: el => { settings.callerPack = el.dataset.id; saveSettings(); renderPacks(); },
-  packtry: el => { unlockAudio(); const was = settings.callerPack, v = settings.voice; settings.callerPack = el.dataset.id; settings.voice = true; neuralSay(['n180', 'n60', 'r104', 'leg1']).finally(() => { settings.voice = v; }); settings.callerPack = was; },
+  packtry: el => { unlockAudio(); const was = settings.callerPack, v = settings.voice; settings.callerPack = el.dataset.id; settings.voice = true; neuralSay(['n140', 'r36']).finally(() => { settings.voice = v; }); settings.callerPack = was; },
   dbgexp: async () => {
     toast('Připravuji ladicí data…');
     try { const d = await exportDbg({ version: VERSION, cal, settings: { source: settings.source }, ua: navigator.userAgent }); await shareJSON(d, `sipky_ladeni_${Date.now()}.json`, `Ladicí data kamery: ${d.samples.length} vzorků`); } catch (e) { shareErr(e); }
