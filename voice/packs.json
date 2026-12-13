@@ -1,5 +1,6 @@
 [
-  { "id": "thomasdrsny", "name": "Thomas drsný", "desc": "Britský, hluboký, chraplavý, emoce rostou se skóre" },
-  { "id": "thomas", "name": "Thomas", "desc": "Britský, hluboký, pomalejší, jemný chrapot" },
-  { "id": "ryan", "name": "Ryan", "desc": "Britský, čistý, svižnější" }
+  {"id": "chraplak", "name": "Chraplák", "desc": "Postarší chraplavý Brit, přirozený a plynulý (ElevenLabs)"},
+  {"id": "thomasdrsny", "name": "Thomas drsný", "desc": "Britský, hluboký, chraplavý, emoce rostou se skóre"},
+  {"id": "thomas", "name": "Thomas", "desc": "Britský, hluboký, pomalejší, jemný chrapot"},
+  {"id": "ryan", "name": "Ryan", "desc": "Britský, čistý, svižnější"}
 ]

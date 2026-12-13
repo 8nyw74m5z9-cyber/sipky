@@ -1,7 +1,7 @@
 # Vyvolávač z ElevenLabs (model v3 s pokyny k emocím): vygeneruje sadu nahrávek (stejné názvy jako voice/thomas).
 # Klíč se čte ze souboru %USERPROFILE%\.elevenlabs_key (nikdy ne z projektu), hlas = Voice ID.
 # Použití: python tools/gen_voice_el.py <balíček> <voice_id> [jen,tyto,klíče | ukazky]
-# 180 se neskládá tady: je to ručně poskládaná nahrávka (dlouhé „one hundred“, pauza, dlouhé „eighty“).
+# plynule bez „...“ a přirozeně: stabilita 0.5, bez ozvěny u čísel (Robert 13. 12.: bez mezer, fakt lidské); 180 se neskládá tady: je to ručně poskládaná nahrávka (dlouhé „one hundred“, pauza, dlouhé „eighty“).
 import json, os, sys, time, subprocess, urllib.request, urllib.error, concurrent.futures as cf
 import imageio_ffmpeg
 
@@ -26,17 +26,17 @@ def score(n):
     if n < 60: return (u100(n).capitalize() + '.', 0.5, False)
     if n < 100: return ('[energetic] ' + u100(n).capitalize() + '!', 0.5, False)
     h, r = divmod(n, 100)
-    if not r: return ('[excited, drawn out] Onnne huuundred!', 0.0, True)
-    if n < 140: return (f'[excited] One hundred... and {u100(r)}!', 0.0, True)
-    return (f'[shouting, drawing it out] One hundred... and {u100(r).upper()}!!', 0.0, True)
+    if not r: return ('[excited] One hundred!', 0.5, False)
+    if n < 140: return (f'One hundred and {u100(r)}!', 0.5, False)
+    return (f'One hundred and {u100(r)}!!', 0.0, True)
 
 ORD = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh']
-jobs = [(f'n{n}', *score(n)) for n in range(180)]
-jobs += [(f'r{n}', f'You require... {en(n)}.', 0.5, False) for n in range(2, 171)]
+jobs = [(f'n{n}', *score(n)) for n in range(180)] + [('n180', 'One hundred and eighty!!', 0.0, True)]
+jobs += [(f'r{n}', f'You require {en(n)}.', 0.5, False) for n in range(2, 171)]
 for i, o in enumerate(ORD):
     jobs.append((f'leg{i + 1}', f'[excited] Game shot! And the {o} leg!', 0.0, True))
     jobs.append((f'set{i + 1}', f'[excited] Game shot! And the {o} set!', 0.0, True))
-jobs += [('match', '[shouting at the top of his lungs] GAME SHOT... AND THE MATCH!!!', 0.0, True), ('noscore', 'No score.', 0.5, False),
+jobs += [('match', 'Game shot, and the match!!', 0.0, True), ('noscore', 'No score.', 0.5, False),
          ('gameon', '[energetic] Game on!', 0.0, True), ('legstart', '[energetic] Game on!', 0.0, True),
          ('bullup', 'Bull up, for the throw.', 0.5, False), ('tothrow', 'to throw first.', 0.5, False),
          ('tiebreak', '[excited] Tie break! Must win by two clear legs.', 0.0, True)]
@@ -46,8 +46,15 @@ if ONLY: jobs = [j for j in jobs if j[0] in ONLY]
 TRIM = 'silenceremove=start_periods=1:start_threshold=-42dB,areverse,silenceremove=start_periods=1:start_threshold=-42dB,areverse'
 HALL = 'acompressor=threshold=-20dB:ratio=3.5:attack=5:release=150,aecho=0.8:0.5:55|110|180:0.25|0.15|0.08,'
 
+# Robert 13. 12.: „C a D jsou top“ = model Multilingual v2, věrnost hlasu 1.0, bez [pokynů] a bez ozvěny
+import re
 def tts(text, stab):
-    body = json.dumps({'text': text, 'model_id': 'eleven_v3', 'voice_settings': {'stability': stab, 'similarity_boost': 0.8}}).encode()
+    text = re.sub(r'\[[^\]]*\]\s*', '', text)
+    big = stab == 0.0 or text.isupper() or '!!' in text
+    vs = ({'stability': 0.45, 'similarity_boost': 1.0, 'style': 0.2, 'use_speaker_boost': True} if text.startswith('You require') or text in ('No score.', 'Bull up, for the throw.', 'to throw first.')
+          else {'stability': 0.3, 'similarity_boost': 1.0, 'style': 0.5, 'use_speaker_boost': True} if big
+          else {'stability': 0.35, 'similarity_boost': 1.0, 'style': 0.35, 'use_speaker_boost': True})
+    body = json.dumps({'text': text, 'model_id': 'eleven_multilingual_v2', 'voice_settings': vs}).encode()
     req = urllib.request.Request(f'https://api.elevenlabs.io/v1/text-to-speech/{VOICE}?output_format=mp3_44100_128', data=body,
                                  headers={'xi-api-key': KEY, 'Content-Type': 'application/json', 'Accept': 'audio/mpeg'})
     with urllib.request.urlopen(req, timeout=90) as r: return r.read()
@@ -64,8 +71,8 @@ def one(job):
         try:
             raw = dst + '.raw.mp3'
             open(raw, 'wb').write(tts(text, stab))
-            subprocess.run([FF, '-y', '-loglevel', 'error', '-i', raw, '-af', f'aformat=channel_layouts=mono,{TRIM},{HALL if hall else ""}alimiter=limit=0.92',
-                            '-ac', '1', '-ar', '44100', '-b:a', '64k', dst], check=True)
+            subprocess.run([FF, '-y', '-loglevel', 'error', '-i', raw, '-af', f'aformat=channel_layouts=mono,{TRIM},alimiter=limit=0.92',
+                            '-ac', '1', '-ar', '44100', '-b:a', '96k', dst], check=True)
             os.remove(raw); return f'ok {key}'
         except urllib.error.HTTPError as e:
             msg = e.read().decode('utf-8', 'replace')[:200]

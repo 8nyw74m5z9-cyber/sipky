@@ -30,7 +30,7 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '13. 12. – 68';
+const VERSION = '13. 12. – 69';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -72,7 +72,8 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } },
 };
-const settings = Object.assign({ voice: true, sound: true, useCam: true, source: 'camera', deviceId: null, walkon: true, voiceURI: null, rate: 1.05, pitch: 1, caller: 'cs', comments: true, voiceEnURI: null, sounds: {}, numLang: 'en', bounce: true, clips: true, voiceCtl: false, neural: true, callerPack: 'thomasdrsny', camDebug: true, review: true, precheck: true, haptic: true }, LS.get('sipky.settings', {}));
+const settings = Object.assign({ voice: true, sound: true, useCam: true, source: 'camera', deviceId: null, walkon: true, voiceURI: null, rate: 1.05, pitch: 1, caller: 'cs', comments: true, voiceEnURI: null, sounds: {}, numLang: 'en', bounce: true, clips: true, voiceCtl: false, neural: true, callerPack: 'chraplak', camDebug: true, review: true, precheck: true, haptic: true }, LS.get('sipky.settings', {}));
+if (!settings.chrapMig) { settings.callerPack = 'chraplak'; settings.chrapMig = 1; LS.set('sipky.settings', settings); } // v69: nový vyvolávač Chraplák jako výchozí
 setHaptic(settings.haptic);
 const saveSettings = () => LS.set('sipky.settings', settings);
 let cal = LS.get('sipky.cal', null);
@@ -206,7 +207,7 @@ async function clipBuf(name) {
     if (!clipCache.has(name)) clipCache.set(name, mediaGet('callname:' + name.slice(5)).then(b => { if (!b) throw new Error('none'); return b.arrayBuffer(); }).then(b => actx.decodeAudioData(b)).catch(e => { clipCache.delete(name); throw e; }));
     return clipCache.get(name);
   }
-  name = (settings.callerPack || 'thomasdrsny') + '/' + name;
+  name = (settings.callerPack || 'chraplak') + '/' + name;
   if (!clipCache.has(name)) clipCache.set(name, fetch(`voice/${name}.mp3`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(b => actx.decodeAudioData(b)).catch(e => { clipCache.delete(name); throw e; }));
   return clipCache.get(name);
 }
@@ -639,8 +640,9 @@ function doNext(auto) {
   if (!game || game.over) return;
   pullHint = false;
   pushUndo();
-  const was = game.turnDone || game.legOver;
+  const was = game.turnDone || game.legOver, leg0 = game.leg;
   nextTurn(game);
+  if (game.leg !== leg0 && !game.over && !game.bullDone && neuralOn()) neuralSay(['legstart']); // další leg: „Game on!“
   if (game.bullDone) { const n = game.bullDone; game.bullDone = null; toast(`Začíná ${n}`, 2500); if (neuralOn()) neuralSay(['gameon']); else say(`Začíná ${n}. Hra!`); }
   else if (game.bullup && game.bullup.again && !game.turn.length && game.cur === game.legStarter) toast('Nerozhodně – házejte znovu');
   if (!was) callTurn(game, game.lastResult);
@@ -717,6 +719,7 @@ function startGame(type, players, opts) {
   persist();
   go('game');
   if (game.bullup) { if (neuralOn()) neuralSay(['bullup']); else say('Bull o začátek'); }
+  else if (neuralOn()) { toast(`Začíná ${game.players[0].name}`, 2500); neuralSay(['gameon']); }
   else say(`${gameName(game)}. Začíná ${game.players[0].name}`);
 }
 
@@ -2154,7 +2157,7 @@ function renderLink() {
 function renderPacks() {
   loadPacks().then(L => {
     const el = document.getElementById('packs'); if (!el) return;
-    const cur = settings.callerPack || 'thomasdrsny';
+    const cur = settings.callerPack || 'chraplak';
     el.innerHTML = `<div class="plabel">Vyvolávač (${L.length})</div>` + L.map(p => `<div class="pack ${p.id === cur ? 'sel' : ''}"><button class="pk" data-act="setpack" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc(p.desc || '')}</small></button><button class="chip" data-act="packtry" data-id="${esc(p.id)}">${I.play}Ukázka</button></div>`).join('');
   });
 }
