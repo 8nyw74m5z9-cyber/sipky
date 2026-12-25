@@ -7,20 +7,40 @@ const tons = s => (s.t100 || 0) + (s.t140 || 0) + (s.t180 || 0);
 const dblHits = s => Object.entries(s.targets || {}).reduce((a, [k, v]) => a + (/^(D\d+|Bull)$/.test(k) ? v[1] : 0), 0);
 const avgOf = s => s.tDarts >= 9 ? s.points / s.tDarts * 3 : 0;
 
-// c = { recs: dnešní hry hráče [{r, s}], tAvg: cílový průměr podle hráče }
+const med = a => { if (!a.length) return null; const b = [...a].sort((x, y) => x - y); return b[Math.floor((b.length - 1) / 2)]; };
+const lim = (v, a, b) => Math.max(a, Math.min(b, v)), r5 = v => Math.round(v / 5) * 5;
+// Co hráč opravdu umí – z jeho posledních 30 her PŘED dneškem (během dne se cíl nehýbe). Bez historie platí začátečník.
+export function skill(mine) {
+  const X = mine.filter(r => r.r.type === 'x01'), sum = k => X.reduce((a, x) => a + (x.s[k] || 0), 0);
+  const avg = sum('tDarts') >= 30 ? sum('points') / sum('tDarts') * 3 : 32;
+  const of = (t, k, f = () => true) => mine.filter(x => x.r.type === t && f(x)).map(x => x.s[k]).filter(v => v != null);
+  const days = {}; for (const x of mine) { const d = dayKey(new Date(x.r.date)); days[d] = (days[d] || 0) + (x.s.darts || 0); }
+  return {
+    avg, tonsPer: X.length ? X.reduce((a, x) => a + tons(x.s), 0) / X.length : 0,
+    hi: med(X.map(x => x.s.hiTurn).filter(Boolean)) || Math.round(avg * 1.9),
+    co: med(X.map(x => x.s.hiCo).filter(Boolean)) || 0,
+    dbl: X.length ? X.reduce((a, x) => a + dblHits(x.s), 0) / X.length : 1.5,
+    day: med(Object.values(days)) || 90, bobs: med(of('bobs27', 'score')), base: med(of('baseball', 'score')),
+    golf: med(of('golf', 'score', x => x.r.opts && x.r.opts.holes === 9)),
+  };
+}
+const n60 = c => lim(r5(c.k.hi + 2), 40, 140);
+// c = { recs: dnešní hry hráče [{r, s}], k: skill }; need může být funkce. Cíle jsou o chlup nad tím, co hráč běžně dá.
 const DAILY = [
-  { k: 'tons', t: () => 'Hoď dnes tři náhozy za 100 a víc (X01)', need: 3, val: c => c.recs.reduce((a, x) => a + tons(x.s), 0) },
-  { k: 'dbl', t: () => 'Trefa doublů: 12 zásahů doublů dnes', need: 12, val: c => c.recs.reduce((a, x) => a + dblHits(x.s), 0) },
-  { k: 'avg', t: c => `Zahraj X01 s průměrem aspoň ${c.tAvg}`, need: 1, val: c => c.recs.some(x => x.r.type === 'x01' && avgOf(x.s) >= c.tAvg) ? 1 : 0 },
+  { k: 'tons', t: (c, n) => n60(c) < 100 || c.k.tonsPer < 0.5 ? `Hoď dnes nához aspoň za ${Math.min(95, n60(c))} (X01)` : n === 1 ? 'Hoď dnes nához za 100 a víc (X01)' : `Hoď dnes ${n}× nához za 100 a víc (X01)`,
+    need: c => c.k.tonsPer < 0.5 || n60(c) < 100 ? 1 : lim(Math.round(c.k.tonsPer * 2), 1, 6),
+    val: c => c.k.tonsPer < 0.5 || n60(c) < 100 ? (c.recs.some(x => (x.s.hiTurn || 0) >= Math.min(95, n60(c))) ? 1 : 0) : c.recs.reduce((a, x) => a + tons(x.s), 0) },
+  { k: 'dbl', t: (c, n) => `Trefa doublů: ${n} zásahy doublů dnes`.replace(/(\d+) zásahy/, (m, d) => `${d} ${+d < 5 ? 'zásahy' : 'zásahů'}`), need: c => lim(Math.round(c.k.dbl * 2), 3, 12), val: c => c.recs.reduce((a, x) => a + dblHits(x.s), 0) },
+  { k: 'avg', t: c => `Zahraj X01 s průměrem aspoň ${lim(Math.round(c.k.avg) + 1, 12, 100)}`, need: 1, val: c => c.recs.some(x => x.r.type === 'x01' && avgOf(x.s) >= lim(Math.round(c.k.avg) + 1, 12, 100)) ? 1 : 0 },
   { k: 'win', t: () => 'Vyhraj zápas proti člověku nebo počítači', need: 1, val: c => c.recs.filter(x => x.r.players.length > 1 && x.s.won).length },
-  { k: 'var', t: () => 'Zahraj si tři různé hry', need: 3, val: c => new Set(c.recs.map(x => x.r.type)).size },
+  { k: 'var', t: () => 'Zahraj si dvě různé hry', need: 2, val: c => new Set(c.recs.map(x => x.r.type)).size },
   { k: 'atc', t: () => 'Dohraj Around the Clock', need: 1, val: c => c.recs.filter(x => x.r.type === 'atc' && x.s.finished).length },
-  { k: 'co', t: () => 'Zavři leg za 60 a víc', need: 1, val: c => c.recs.some(x => (x.s.hiCo || 0) >= 60) ? 1 : 0 },
-  { k: 'darts', t: () => 'Hoď dnes 200 šipek', need: 200, val: c => c.recs.reduce((a, x) => a + (x.s.darts || 0), 0) },
-  { k: 'bobs', t: () => "Bob's 27 s kladným skóre", need: 1, val: c => c.recs.some(x => x.r.type === 'bobs27' && x.s.score > 0) ? 1 : 0 },
-  { k: 'golf', t: () => 'Golf na 9 jamek za 30 ran nebo méně', need: 1, val: c => c.recs.some(x => x.r.type === 'golf' && x.r.opts && x.r.opts.holes === 9 && x.s.score <= 30) ? 1 : 0 },
-  { k: 'hi', t: () => 'Nához 140 a víc', need: 1, val: c => c.recs.some(x => (x.s.hiTurn || 0) >= 140) ? 1 : 0 },
-  { k: 'base', t: () => 'Baseball za 15 bodů a víc', need: 1, val: c => c.recs.some(x => x.r.type === 'baseball' && x.s.score >= 15) ? 1 : 0 },
+  { k: 'co', t: c => c.k.co < 20 ? 'Zavři dnes aspoň jeden leg' : `Zavři leg za ${lim(r5(c.k.co), 20, 100)} a víc`, need: 1, val: c => c.recs.some(x => (x.s.hiCo || 0) >= (c.k.co < 20 ? 2 : lim(r5(c.k.co), 20, 100))) ? 1 : 0 },
+  { k: 'darts', t: (c, n) => `Hoď dnes ${n} šipek`, need: c => lim(Math.round(c.k.day / 10) * 10, 60, 200), val: c => c.recs.reduce((a, x) => a + (x.s.darts || 0), 0) },
+  { k: 'bobs', t: c => c.k.bobs > 0 ? "Bob's 27 s kladným skóre" : "Zahraj celou Bob's 27", need: 1, val: c => c.recs.some(x => x.r.type === 'bobs27' && (x.s.score > 0 || !(c.k.bobs > 0))) ? 1 : 0 },
+  { k: 'golf', t: c => `Golf na 9 jamek za ${c.k.golf ?? 38} ran nebo méně`, need: 1, val: c => c.recs.some(x => x.r.type === 'golf' && x.r.opts && x.r.opts.holes === 9 && x.s.score <= (c.k.golf ?? 38)) ? 1 : 0 },
+  { k: 'hi', t: c => `Nához za ${n60(c)} a víc`, need: 1, val: c => c.recs.some(x => (x.s.hiTurn || 0) >= n60(c)) ? 1 : 0 },
+  { k: 'base', t: c => `Baseball aspoň za ${lim(c.k.base ?? 8, 3, 40)} bodů`, need: 1, val: c => c.recs.some(x => x.r.type === 'baseball' && x.s.score >= lim(c.k.base ?? 8, 3, 40)) ? 1 : 0 },
 ];
 function dayIndex(d = new Date()) {
   const n = Math.floor(startOfDay(d) / 864e5);
@@ -28,12 +48,10 @@ function dayIndex(d = new Date()) {
 }
 export function dailyFor(name, d = new Date()) {
   const C = DAILY[dayIndex(d)], since = startOfDay(d), all = loadHistory();
-  const mine = all.filter(r => r.sum && r.sum[name]);
-  let pts = 0, dd = 0; for (const r of mine) { const s = r.sum[name]; if (r.type === 'x01') { pts += s.points || 0; dd += s.tDarts || 0; } }
-  const avg = dd ? pts / dd * 3 : 35;
-  const c = { recs: mine.filter(r => r.date >= since).map(r => ({ r, s: r.sum[name] })), tAvg: Math.max(25, Math.round(avg / 5) * 5 + 5) };
-  const v = Math.min(C.need, C.val(c));
-  return { k: C.k, text: C.t(c), need: C.need, val: v, done: v >= C.need, day: dayKey(d) };
+  const mine = all.filter(r => r.sum && r.sum[name]).map(r => ({ r, s: r.sum[name] }));
+  const c = { recs: mine.filter(x => x.r.date >= since), k: skill(mine.filter(x => x.r.date < since).slice(-30)) };
+  const need = typeof C.need === 'function' ? C.need(c) : C.need, v = Math.min(need, C.val(c));
+  return { k: C.k, text: C.t(c, need), need, val: v, done: v >= need, day: dayKey(d) };
 }
 // splněné výzvy se pamatují (počet pro odznak); vrací true, když je splněná nově
 export function markDaily(name, ch) {

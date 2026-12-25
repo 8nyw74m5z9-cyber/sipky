@@ -216,7 +216,7 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 @media (orientation: landscape) and (min-width: 640px) {
   .gmain { flex-direction: row; overflow: hidden; }
   .boardwrap { flex: 0 0 auto; align-items: center; }
-  .boardwrap .board { width: min(calc(100dvh - 76px), 55vw); }
+  .boardwrap .board { width: min(calc(100dvh - 110px), 52vw); height: auto; max-height: none; }
   .side { flex: 1; min-width: 0; overflow-y: auto; padding-top: 4px; }
 }
 .demo *, .demo *::before { animation: none !important; transition: none !important; }
@@ -543,3 +543,10 @@ a.btn { text-decoration: none; color: inherit; } a.btn.primary { color: #fff; }
 .loupe .lh { left: 50%; top: 50%; width: 26px; height: 2px; margin: -1px 0 0 -13px; }
 .loupe .lv { left: 50%; top: 50%; width: 2px; height: 26px; margin: -13px 0 0 -1px; }
 .loupe .ll { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font: 800 15px var(--round); color: #fff; text-shadow: 0 1px 3px #000; }
+
+/* rádce a rozbor hodu */
+.rbox { border-radius: 24px; padding: 12px; margin: 10px 0 14px; } .rdart { display: block; width: 100%; max-width: 460px; height: auto; margin: 0 auto; }
+.rtip small { opacity: .95; font-weight: 500; font-size: 15px; } .rtip { font-size: 17px; }
+.rleg { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: center; font-size: 13px; color: var(--mut); } .rleg i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: 3px; }
+.cm.sh { align-items: flex-start; } .cm.sh em { display: block; font-style: normal; font-size: 13px; color: var(--mut); } .cm.sh b { white-space: nowrap; }
+.tile > b { display: block; font: 800 24px var(--round); } .tile > span { display: block; font-size: 12px; color: var(--mut); font-weight: 600; }

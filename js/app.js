@@ -7,7 +7,7 @@ import { GAMES, newGame, addDart, nextTurn, gameName, turnTotal, hint, renderSco
 import { saveGame, knownPlayers, playerStats, removeRecord, loadHistory, deletePlayer, renamePlayer, playerRecords, monthlyStats, headToHead, summarize, exportPlayer, importData, historyKeys, recordsMissing, forgetRecords, recordKey, t20Offsets, doubleOffsets, dartSetStats, recordByDate, seasonStats, lastMonthAvg } from './stats.js';
 import { gameReview } from './review.js';
 import { Friends, loadFriends } from './friends.js';
-import { Coach, METRICS, SOURCES, dartEffect } from './coach.js';
+import { Coach, METRICS, SOURCES, dartEffect, shapeNotes, shapeSVG } from './coach.js';
 import { introFor } from './walkon.js';
 import { SCHEMES, LOGOS, schemeOf, logoHTML, resizeLogo } from './brand.js';
 import { x01Call } from './caller.js';
@@ -30,7 +30,9 @@ import { VoiceControl } from './voicectl.js';
 import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourTable, nextMatch, roundName, mergeTour } from './tour.js';
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
-const VERSION = '13. 12. – 72';
+import { GEAR, SITS, DEF, FACTS, SRC, advice as gearAdvice, dartSVG } from './radce.js';
+import { LOOKS, setLook, placeScene, playIntro } from './vzhled.js';
+const VERSION = '25. 12. – 73';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -72,7 +74,7 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } },
 };
-const settings = Object.assign({ voice: true, sound: true, useCam: true, source: 'camera', deviceId: null, walkon: true, voiceURI: null, rate: 1.05, pitch: 1, caller: 'cs', comments: true, voiceEnURI: null, sounds: {}, numLang: 'en', bounce: true, clips: true, voiceCtl: false, neural: true, callerPack: 'chraplak', camDebug: true, review: true, precheck: true, haptic: true }, LS.get('sipky.settings', {}));
+const settings = Object.assign({ voice: true, sound: true, useCam: true, source: 'camera', deviceId: null, walkon: true, voiceURI: null, rate: 1.05, pitch: 1, caller: 'cs', comments: true, voiceEnURI: null, sounds: {}, numLang: 'en', bounce: true, clips: true, voiceCtl: false, neural: true, callerPack: 'chraplak', camDebug: true, review: true, precheck: true, haptic: true, look: 'arena', intro: true }, LS.get('sipky.settings', {}));
 if (!settings.chrapMig) { settings.callerPack = 'chraplak'; settings.chrapMig = 1; LS.set('sipky.settings', settings); } // v69: nový vyvolávač Chraplák jako výchozí
 setHaptic(settings.haptic);
 const saveSettings = () => LS.set('sipky.settings', settings);
@@ -88,7 +90,7 @@ let profEdit = null, profGType = 'avg';
 let showPreview = false;
 
 const app = document.getElementById('app');
-{ const amb = document.createElement('div'); amb.className = 'ambient'; document.body.prepend(amb); const t = boardTextureURL(); if (t) document.documentElement.style.setProperty('--board-img', `url(${t})`); }
+{ const amb = document.createElement('div'); amb.className = 'ambient'; document.body.prepend(amb); const t = boardTextureURL(); if (t) document.documentElement.style.setProperty('--board-img', `url(${t})`); setLook(settings.look, amb); }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function toast(t, ms = 2200) {
   const el = document.getElementById('toast');
@@ -737,8 +739,10 @@ function go(s) {
 }
 
 function render() {
+  setTimeout(placeScene);
   if (role === 'camera' && screen !== 'link' && screen !== 'calib') screen = 'calib';
-  ({ home: renderHome, setup: renderSetup, game: renderGame, calib: renderCalib, stats: renderStats, link: renderLink, settings: renderSettings, profiles: renderProfiles, friends: renderFriends, coach: renderCoach, tour: renderTour, clips: renderClips, plan: renderPlan, tv: renderTV, replay: renderReplay, season: renderSeason, check: renderCheck })[screen]();
+  document.body.dataset.s = screen;
+  ({ home: renderHome, setup: renderSetup, game: renderGame, calib: renderCalib, stats: renderStats, link: renderLink, settings: renderSettings, profiles: renderProfiles, friends: renderFriends, coach: renderCoach, tour: renderTour, clips: renderClips, plan: renderPlan, tv: renderTV, replay: renderReplay, season: renderSeason, check: renderCheck, radce: renderRadce })[screen]();
 }
 
 // ---------- domů ----------
@@ -753,6 +757,7 @@ function renderHome() {
       <button class="btn" data-act="go" data-to="plan">${I.chart}<span class="grow">Tréninkový plán</span></button>
       <button class="btn" data-act="go" data-to="tour">${I.trophy}<span class="grow">Turnaj a liga</span>${loadTour() && !loadTour().done ? '<span class="ok">běží</span>' : ''}</button>
       <button class="btn" data-act="go" data-to="coach">${I.coach}<span class="grow">Trénink s koučem</span></button>
+      <button class="btn" data-act="go" data-to="radce">${I.target}<span class="grow">Úchop a násadka</span></button>
       <button class="btn" data-act="go" data-to="clips">${I.film}<span class="grow">Momenty (videa)</span>${loadClips().length ? `<span class="ok">${loadClips().length}</span>` : ''}</button>
       <button class="btn" data-act="go" data-to="calib">${I.camera}<span class="grow">Kamera a kalibrace</span>${calOk ? `<span class="ok">${I.check}</span>` : '<span class="warn">nastavit</span>'}</button>
       <button class="btn" data-act="go" data-to="link">${I.phone}<span class="grow">Druhý telefon</span>${link && link.connected ? '<span class="ok">připojeno</span>' : ''}</button>
@@ -761,6 +766,7 @@ function renderHome() {
       <button class="btn" data-act="go" data-to="season">${I.chart}<span class="grow">Sezóna</span>${seasonLeader() ? `<small class="ok">${esc(seasonLeader())}</small>` : ''}</button>
       <div class="row" style="margin:0"><button class="btn" data-act="go" data-to="stats">${I.chart}<span>Statistiky</span></button><button class="btn" data-act="go" data-to="settings">${I.gear}<span>Nastavení</span></button></div>
     </div>
+    <small class="ver2">verze ${VERSION}</small>
   </div>`;
 }
 
@@ -1237,6 +1243,7 @@ function placeTurnPointer() {
 
 function renderGame() {
   if (screen !== 'game') return;
+  document.body.dataset.s = 'game';
   if (!game) { go('home'); return; }
   const g = game, p = g.players[g.cur];
   const turnMarks = marksSVG(g.turn.map(d => d.x == null ? d : d));
@@ -1251,7 +1258,7 @@ function renderGame() {
   let overlay = '';
   if (g.over) {
     const w = g.winner != null ? g.players[g.winner].name : null;
-    overlay = `<div class="overlay"><div class="dlg"><div class="winner">${I.trophy}${g.msg ? `<h2>${esc(g.msg)}</h2>` : ''}<div class="wn">${w ? esc(w) : 'Konec hry'}</div></div>
+    overlay = `<div class="overlay vyhra"><div class="dlg"><div class="winner">${I.trophy}${g.msg ? `<h2>${esc(g.msg)}</h2>` : ''}<div class="wn">${w ? esc(w) : 'Konec hry'}</div></div>
       ${renderScore(g)}
       ${g.review && g.review.length ? `<div class="review"><b>Rozbor</b>${g.review.map(t => `<p>${esc(t)}</p>`).join('')}</div>` : ''}
       <div class="row">${g.tour ? `<button class="btn primary" data-act="go" data-to="tour">${I.trophy}<span>Turnaj</span></button>` : g.type === 'warmup' && setup.type !== 'warmup' ? `<button class="btn primary" data-act="start">Začít zápas</button>` : `<button class="btn primary" data-act="rematch">Odveta</button>`}<button class="btn" data-act="undo">${I.undo}<span>Zpět</span></button></div>
@@ -1296,6 +1303,7 @@ function renderGame() {
   botTick(); hlRun(); vcRun();
   arrangeScore();
   placeTurnPointer();
+  placeScene();
 }
 
 let previewTimer = null;
@@ -1948,6 +1956,21 @@ async function woNext() {
 // ---------- trénink s koučem (selfie kamera sleduje techniku hodu) ----------
 const coachSt = { hand: LS.get('sipky.coachHand', 'R'), facing: LS.get('sipky.coachCam', 'user'), running: false, name: null, last: null, tip: null, coach: null, stream: null, raf: 0, msg: '' };
 let coachVid = null;
+// ---------- rádce: úchop, násadka, jak šipka sedí ----------
+function renderRadce() {
+  const s = Object.assign({}, DEF, LS.get('sipky.radce', {})), A = gearAdvice(s);
+  app.innerHTML = `<div class="page"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Úchop a násadka</h2></header>
+    <p class="help">Nastav, jak držíš a co máš na šipce. Obrázek ukáže, jak si pak šipka nejspíš sedne do terče. Žlutá šipka ukazuje, kde ji držíš.</p>
+    <div class="glass rbox">${dartSVG(s)}</div>
+    ${Object.entries(GEAR).map(([k, [n, o]]) => `<div class="opt"><span>${n}</span><div class="seg">${o.map(([v, l]) => `<button class="${s[k] === v ? 'sel' : ''}" data-act="radce" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div></div>`).join('')}
+    <h3>Jak ti šipky opravdu sedí v terči?</h3>
+    <div class="chips">${SITS.map(([v, l]) => `<button class="chip ${s.sit === v ? 'sel' : ''}" data-act="radce" data-k="sit" data-v="${v}">${l}</button>`).join('')}</div>
+    <div class="ctip good rtip">${esc(A.t)}${A.steps.map((t, i) => `<small>${A.steps.length > 1 ? i + 1 + '. ' : ''}${esc(t)}</small>`).join('')}</div>
+    <p class="help">Měň vždy jen jednu věc a hoď s ní aspoň 50 šipek, než ji posoudíš.</p>
+    <details class="guide"><summary>Co dělá úchop, násadka a letka</summary>${FACTS.map(([a, b]) => `<div class="gitem"><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join('')}
+      <p class="help small">Sklon na obrázku je orientační. U délky násadky se zdroje v podrobnostech liší, proto ber rady jako návod, co vyzkoušet. Zdroje: ${SRC.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p></details>
+    <button class="btn" data-act="go" data-to="coach">${I.coach}<span class="grow">Rozbor postoje a hodu kamerou</span>${I.chev}</button></div>`;
+}
 const GW = ['oprav', 'ujde', 'dobře'];
 function coachVideo() {
   if (!coachVid) { coachVid = document.createElement('video'); coachVid.muted = true; coachVid.playsInline = true; coachVid.setAttribute('playsinline', ''); coachVid.autoplay = true; }
@@ -2080,6 +2103,8 @@ function coachOut() {
   if (c.tip) h += `<div class="ctip ${c.tip.kind}">${esc(c.tip.text)}${c.tip.key ? `<small>${esc(METRICS[c.tip.key].why)}</small>` : ''}</div>`;
   if (r) h += `<h3>Hod ${r.n} · forma ${r.score} %</h3><div class="cms">${Object.keys(METRICS).filter(k => r.g[k] != null).map(k => `<div class="cm"><span>${METRICS[k].name}</span><b class="g${r.g[k]}">${GW[r.g[k]]}</b></div>`).join('')}</div>`;
   else if (c.running) h += `<p class="help center">Házej – po každém hodu tu uvidíš hodnocení.</p>`;
+  if (r && r.shape) h += `<h3>Postoj a dráha hodu</h3><div class="glass rbox">${shapeSVG(r)}<div class="rleg"><span><i style="background:#64d2ff"></i>nápřah a švih</span><span><i style="background:#3ccf6e"></i>dotažení</span><span><i style="background:#ffd25e"></i>směr odhodu</span></div></div>
+    <div class="cms">${shapeNotes(c.coach ? c.coach.throws : [r]).map(([n, v, g, t]) => `<div class="cm sh"><span>${n}<em>${esc(t)}</em></span><b class="${g == null ? '' : 'g' + g}">${esc(v)}</b></div>`).join('')}</div>`;
   if (c.replay || r) h += `<button class="btn small" id="creplay" data-act="creplay" ${c.replay ? '' : 'disabled'}>${I.play}<span>Přehrát poslední hod zpomaleně</span></button>`;
   if (r && r.dart) h += `<p class="help center">Dopad: <b>${esc(r.dart.label)}</b> (cíl ${esc(r.dart.aim)}${r.dart.dist != null ? `, ${r.dart.dist} mm od středu` : ''}) ${r.dart.good ? '– trefa' : ''}</p>`;
   if (c.coach) {
@@ -2165,6 +2190,10 @@ function renderSettings() {
   renderPacks(); // doplní se asynchronně po vykreslení
   const sw = (k, l) => tgl(k, l);
   app.innerHTML = `<div class="page"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Nastavení</h2></header>
+    <h3>Vzhled</h3>
+    <div class="opt"><div class="seg">${LOOKS.map(([k, n]) => `<button class="${settings.look === k ? 'sel' : ''}" data-act="look" data-v="${k}">${n}</button>`).join('')}</div></div>
+    ${sw('intro', 'Úvodní video při spuštění')}<button class="btn small" data-act="introplay">${I.play}<span>Přehrát úvodní video</span></button>
+    <h3>Hra a zvuk</h3>
     <div class="opt"><span>Hlasitost <b id="volv">${Math.round((settings.volume ?? 2) * 100)} %</b></span><input id="vvol" type="range" min="1" max="4" step="0.25" value="${settings.volume ?? 2}"></div>${sw('voice', 'Hlásit skóre hlasem')}${sw('sound', 'Pípnutí při zásahu')}${sw('useCam', 'Počítat kamerou')}${sw('bounce', 'Nezabodnutá nebo letící mimo šipka = 0')}${sw('clips', 'Ukládat videa nejlepších momentů')}${sw('neural', 'Volač nahraným hlasem (kvalitní britský, X01)')}<div id="packs" class="packs"></div>${VoiceControl.supported ? sw('voiceCtl', 'Hlasové ovládání (další, zpět, mimo, treble dvacet…)') : ''}${sw('walkon', 'Nástupy hráčů (hudba a hlasatel)')}
     <h3>Volač a komentátor (X01)</h3>
     <div class="opt"><span>Volač</span><div class="seg"><button class="${settings.caller !== 'en' ? 'sel' : ''}" data-act="setv" data-k="caller" data-v="cs">Česky</button><button class="${settings.caller === 'en' ? 'sel' : ''}" data-act="setv" data-k="caller" data-v="en">Anglicky (jako v TV)</button></div></div>
@@ -2481,6 +2510,9 @@ const actions = {
   statsper: el => { statsPeriod = el.dataset.v; renderStats(); },
   statsvs: el => { statsVs = el.dataset.name || null; renderStats(); window.scrollTo(0, 0); },
   delplayer: () => { if (confirm(`Smazat statistiky hráče ${statsPlayer}?`)) { deletePlayer(statsPlayer); statsPlayer = null; renderStats(); } },
+  radce: el => { LS.set('sipky.radce', { ...DEF, ...LS.get('sipky.radce', {}), [el.dataset.k]: el.dataset.v }); renderRadce(); },
+  look: el => { settings.look = el.dataset.v; saveSettings(); setLook(settings.look); renderSettings(); },
+  introplay: () => playIntro(true),
   setv: el => { settings[el.dataset.k] = el.dataset.v; saveSettings(); renderSettings(); },
   setb: el => { settings[el.dataset.k] = el.dataset.v === '1'; saveSettings(); setHaptic(settings.haptic); syncHapLayers(); renderSettings(); },
   wipe: () => { if (confirm('Opravdu smazat všechny hry, statistiky i kalibraci?')) { localStorage.clear(); location.reload(); } },
@@ -2743,10 +2775,24 @@ function runDemo(kind) {
     for (const [n, m] of seq) { const [x, y] = regionCenter(n, m); addDart(game, { seg: n, mult: m, x, y, src: 'cam' }); if (game.turnDone) nextTurn(game); }
     screen = 'game'; renderGame(); return;
   }
+  if (kind === 'radce') { screen = 'radce'; render(); return; }
+  if (kind === 'coach') { // umělá postava: tři hody vypočtené kinematikou paže
+    screen = 'coach'; render(); const C = coachSt.coach = new Coach({ hand: 'R', onThrow: x => { coachSt.last = x; } });
+    let t = 0; const T = 200, P = (x, y) => ({ x, y, visibility: 1 });
+    for (let n = 0; n < 5; n++) for (let i = 0; i < 150; i++, t += 16.7) {
+      const u = i * 16.7, ss = (a, b) => { const q = Math.max(0, Math.min(1, (u - a) / (b - a))); return q * q * (3 - 2 * q); };
+      const ang = 95 - 35 * ss(500, 900) + 112 * ss(900, 1080 + n * 6) - 77 * ss(1700, 2200), up = 22 * ss(900, 1120) - 22 * ss(1700, 2200);
+      const s = [420, 300], a1 = (8 + up) * Math.PI / 180, e = [s[0] + 130 * Math.cos(a1), s[1] + 30 - 130 * Math.sin(a1)], back = (180 - ang + 8 + up) * Math.PI / 180;
+      const w = [e[0] + 125 * Math.cos(back), e[1] - 125 * Math.sin(back)], p = Array.from({ length: 33 }, () => P(0, 0));
+      p[0] = P(445, 235); p[12] = P(...s); p[14] = P(...e); p[16] = P(...w); p[24] = P(395, 498); p[28] = P(455, 860); p[27] = P(300, 850); C.push(t, p);
+    }
+    coachOut(); return;
+  }
   if (kind === 'stats') { statsPlayer = 'Robert'; screen = 'stats'; render(); return; }
   if (kind === 'setup') { screen = 'setup'; render(); return; }
   if (kind === 'calib') { settings.source = 'sim'; screen = 'calib'; render(); setTimeout(() => { actions.calsim(); simWorld && simWorld.throwRandom(); }, 600); return; }
   screen = 'home'; render();
 }
 const demoKind = new URLSearchParams(location.search).get('demo');
-if (demoKind) { document.body.classList.add('demo'); runDemo(demoKind); } else render();
+if (demoKind) { document.body.classList.add('demo'); runDemo(demoKind); }
+else { render(); if (settings.intro && settings.look === 'arena' && role === 'main' && !matchMedia('(prefers-reduced-motion: reduce)').matches) playIntro(); }

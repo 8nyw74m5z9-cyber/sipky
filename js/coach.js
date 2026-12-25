@@ -146,7 +146,24 @@ export class Coach {
     const gs = Object.values(g);
     const score = gs.length ? Math.round(mean(gs) / 2 * 100) : null;
     const trail = span.map(q => [q.w.x, q.w.y]);
-    return { t: tRel, m, g, score, rp, tempo, cockAng, speed: rel.spd, trail, n: this.throws.length + 1 };
+    return { t: tRel, m, g, score, rp, tempo, cockAng, speed: rel.spd, trail, shape: this.shape(cock, rel, ext, dir, span, tRel), n: this.throws.length + 1 };
+  }
+  // postoj a dráha ruky pro rozbor: souřadnice od kyčle v délkách trupu, terč vždy vpravo (x+), nahoru y+
+  shape(cock, rel, ext, dir, span, tRel) {
+    const T = this.T, o = rel.h, q = p => [(p.x - o.x) * dir / T, (o.y - p.y) / T];
+    const pose = f => ({ n: f.nv > 0.4 ? q(f.n) : null, s: q(f.s), e: q(f.e), w: q(f.w), h: q(f.h), a: f.fv > 0.4 ? q(f.fa) : null, b: f.fv > 0.4 ? q(f.fb) : null });
+    const R = pose(rel);
+    // směr ruky v puštění: přímka proložená zápěstím těsně kolem nejrychlejšího bodu
+    let near = span.filter(f => Math.abs(f.t - tRel) <= 45); if (near.length < 3) { const i = span.indexOf(rel); near = span.slice(Math.max(0, i - 1), i + 2); }
+    const P = near.map(f => [f.t, ...q(f.w)]), k = P.length, mt = mean(P.map(p => p[0]));
+    const den = P.reduce((a, p) => a + (p[0] - mt) ** 2, 0), sl = i => den ? P.reduce((a, p) => a + (p[0] - mt) * p[i], 0) / den : 0;
+    const vx = sl(1), vy = sl(2);
+    const out = { cock: pose(cock), rel: R, trail: span.map(f => [...q(f.w), f.t <= tRel ? 0 : 1]) };
+    out.dir = k > 1 && Math.hypot(vx, vy) > 0 && vx > 0 ? Math.atan2(vy, vx) * 180 / Math.PI : null; // + = nahoru
+    out.lean = Math.atan2(R.s[0] - R.h[0], R.s[1] - R.h[1]) * 180 / Math.PI; // + = k terči
+    out.high = R.w[1] - R.s[1]; // výška puštění proti rameni
+    if (R.a && R.b) { const w = R.a[0] - R.b[0]; out.feet = Math.abs(w); out.weight = w > 0.15 ? (R.h[0] - R.b[0]) / w : null; } // 0 = nad zadní nohou, 1 = nad přední
+    return out;
   }
   // rada po hodu: chyba, která se opakuje ve 2 ze 3 posledních hodů; jinak občas pochvala
   advice() {
@@ -189,4 +206,32 @@ export function dartEffect(throws) {
   }
   rows.sort((x, y) => y.diff - x.diff);
   return { pairs: P.length, hit: G.length, rows };
+}
+
+// Slovní rozbor postoje a dráhy ruky. Hranice jsou orientační; nejdůležitější je, jestli se hody liší mezi sebou.
+// g: 2 dobře, 1 ujde, 0 oprav, null = jen údaj
+export function shapeNotes(throws) {
+  const r = throws[throws.length - 1], S = r && r.shape; if (!S) return [];
+  const out = [], rd = x => Math.round(x), D = throws.slice(-12).map(q => q.shape && q.shape.dir).filter(x => x != null);
+  if (S.dir != null) {
+    const v = S.dir, u = v < -5 ? 0 : v > 45 ? 0 : v > 32 ? 1 : 2;
+    out.push(['Směr odhodu', `${Math.abs(rd(v))}° ${v >= 0 ? 'nahoru' : 'dolů'}`, u, v < -5 ? 'Pouštíš pozdě, ruka už jde dolů. Šipky padají nízko.' : v > 32 ? 'Pouštíš brzy, ruka ještě stoupá. Šipka letí vysokým obloukem.' : 'Ruka jde v puštění dopředu a mírně nahoru.']);
+  }
+  if (D.length >= 4) { const m = mean(D), sd = Math.sqrt(mean(D.map(x => (x - m) ** 2))); out.push(['Stálost směru', `± ${rd(sd)}°`, sd <= 5 ? 2 : sd <= 10 ? 1 : 0, sd <= 5 ? 'Házíš pořád stejným směrem.' : 'Každý hod jde trochu jinam, a to hlavně nahoru a dolů. Pouštěj ve stejném bodě.']); }
+  out.push(['Výška puštění', S.high >= -0.05 ? 'nad ramenem' : 'pod ramenem', S.high >= -0.05 ? 2 : S.high > -0.25 ? 1 : 0, S.high >= -0.05 ? 'Ruka pouští ve výšce očí nebo ramene.' : 'Pouštíš nízko. Zvedni loket, ať šipka vyletí od očí.']);
+  { const v = S.lean; out.push(['Náklon těla', `${Math.abs(rd(v))}° ${v >= 0 ? 'k terči' : 'od terče'}`, v < -4 ? 0 : v > 28 ? 1 : 2, v < -4 ? 'Zakláníš se. Přenes váhu na přední nohu.' : v > 28 ? 'Nakláníš se hodně, hůř se drží rovnováha.' : 'Tělo je v klidné poloze.']); }
+  if (S.weight != null) out.push(['Váha na nohou', S.weight >= 0.55 ? 'vpředu' : S.weight >= 0.4 ? 'uprostřed' : 'vzadu', S.weight >= 0.55 ? 2 : S.weight >= 0.4 ? 1 : 0, S.weight >= 0.55 ? 'Většina váhy je nad přední nohou.' : 'Posuň boky víc nad přední nohu.']);
+  else if (S.feet == null) out.push(['Nohy', 'nevidím', null, 'Odstup telefon, ať jsou v záběru i chodidla.']);
+  return out;
+}
+export function shapeSVG(r) {
+  const S = r && r.shape; if (!S) return '';
+  const R = S.rel, C = S.cock, X = 62, f = p => `${(130 + p[0] * X).toFixed(1)} ${(150 - p[1] * X).toFixed(1)}`;
+  const ln = (a, c, w, o = 1) => a.every(Boolean) ? `<path d="M${a.map(f).join('L')}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" opacity="${o}"/>` : '';
+  const tr = S.trail, i = tr.findIndex(p => p[2]), a = i < 0 ? tr : tr.slice(0, i), b = i < 0 ? [] : tr.slice(Math.max(0, i - 1));
+  let ar = '';
+  if (S.dir != null) { const q = S.dir * Math.PI / 180, e = [R.w[0] + Math.cos(q) * 1.1, R.w[1] + Math.sin(q) * 1.1], h = (d) => [e[0] - Math.cos(q + d) * 0.2, e[1] - Math.sin(q + d) * 0.2]; ar = ln([R.w, e], '#ffd25e', 3) + ln([h(0.5), e, h(-0.5)], '#ffd25e', 3); }
+  return `<svg viewBox="0 0 340 280" class="rdart" role="img" aria-label="Postoj a dráha ruky při hodu"><path d="M322 34v86" stroke="#cdb78c" stroke-width="9"/><path d="M322 70v14" stroke="#c52a22" stroke-width="9"/>
+    ${ln([C.s, C.e, C.w], '#fff', 4, .3)}${ln([R.h, R.a], '#fff', 5, .9)}${ln([R.h, R.b], '#fff', 5, .55)}${ln([R.h, R.s], '#fff', 7)}${R.n ? `<circle cx="${f(R.n).split(' ')[0] - 5}" cy="${f(R.n).split(' ')[1]}" r="13" fill="none" stroke="#fff" stroke-width="4"/>` : ''}
+    ${a.length > 1 ? ln(a, '#64d2ff', 3) : ''}${b.length > 1 ? ln(b, '#3ccf6e', 3) : ''}${ln([R.s, R.e, R.w], '#ffd25e', 6)}${ar}</svg>`;
 }

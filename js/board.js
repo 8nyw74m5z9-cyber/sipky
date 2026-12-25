@@ -92,8 +92,10 @@ export function marksSVG(darts, cls = 'mk') {
   return s;
 }
 
+let boardImg = null; // obrázek terče podle vzhledu aplikace (null = kreslený sisal)
+export function setBoardImage(url) { boardImg = url; }
 export function boardSVG(extra = '', attrs = '') {
-  const tex = boardTextureURL();
+  const tex = boardImg || boardTextureURL();
   const face = tex ? `<image href="${tex}" x="-230" y="-230" width="460" height="460"/>` : boardSVGInner();
   return `<svg class="board" viewBox="-230 -230 460 460" ${attrs}>${face}<g class="marks">${extra}</g></svg>`;
 }
