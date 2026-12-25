@@ -31,8 +31,8 @@ import { loadTour, saveTour, clearTour, createTour, recordResult, table as tourT
 import { setPersonal, hasPersonal } from './checkout.js';
 import { autoCalibrateSource } from './autocal.js';
 import { GEAR, SITS, DEF, FACTS, SRC, advice as gearAdvice, dartSVG } from './radce.js';
-import { LOOKS, setLook, placeScene, playIntro } from './vzhled.js';
-const VERSION = '25. 12. – 73';
+import { LOOKS, setLook, placeScene, playIntro, introState } from './vzhled.js';
+const VERSION = '25. 12. – 74';
 
 
 // ---------- ikony (čárové, ve stylu SF Symbols) ----------
@@ -2192,7 +2192,7 @@ function renderSettings() {
   app.innerHTML = `<div class="page"><header class="topbar"><button class="ic" data-act="go" data-to="home">${I.back}</button><h2>Nastavení</h2></header>
     <h3>Vzhled</h3>
     <div class="opt"><div class="seg">${LOOKS.map(([k, n]) => `<button class="${settings.look === k ? 'sel' : ''}" data-act="look" data-v="${k}">${n}</button>`).join('')}</div></div>
-    ${sw('intro', 'Úvodní video při spuštění')}<button class="btn small" data-act="introplay">${I.play}<span>Přehrát úvodní video</span></button>
+    ${sw('intro', 'Úvodní video při spuštění')}<button class="btn small" data-act="introplay">${I.play}<span>Přehrát úvodní video</span></button>${introState() ? `<p class="help small">Úvodní video naposledy: ${esc(introState())}</p>` : ''}
     <h3>Hra a zvuk</h3>
     <div class="opt"><span>Hlasitost <b id="volv">${Math.round((settings.volume ?? 2) * 100)} %</b></span><input id="vvol" type="range" min="1" max="4" step="0.25" value="${settings.volume ?? 2}"></div>${sw('voice', 'Hlásit skóre hlasem')}${sw('sound', 'Pípnutí při zásahu')}${sw('useCam', 'Počítat kamerou')}${sw('bounce', 'Nezabodnutá nebo letící mimo šipka = 0')}${sw('clips', 'Ukládat videa nejlepších momentů')}${sw('neural', 'Volač nahraným hlasem (kvalitní britský, X01)')}<div id="packs" class="packs"></div>${VoiceControl.supported ? sw('voiceCtl', 'Hlasové ovládání (další, zpět, mimo, treble dvacet…)') : ''}${sw('walkon', 'Nástupy hráčů (hudba a hlasatel)')}
     <h3>Volač a komentátor (X01)</h3>
@@ -2795,4 +2795,4 @@ function runDemo(kind) {
 }
 const demoKind = new URLSearchParams(location.search).get('demo');
 if (demoKind) { document.body.classList.add('demo'); runDemo(demoKind); }
-else { render(); if (settings.intro && settings.look === 'arena' && role === 'main' && !matchMedia('(prefers-reduced-motion: reduce)').matches) playIntro(); }
+else { render(); if (settings.intro && settings.look === 'arena' && role === 'main') playIntro(false, matchMedia('(prefers-reduced-motion: reduce)').matches); }

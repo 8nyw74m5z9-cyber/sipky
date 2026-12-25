@@ -39,19 +39,13 @@ body.vz .dlg { background: var(--sk2); -webkit-backdrop-filter: blur(18px); back
 body.vz .dlg { border-radius: 20px; } body.vz .dlg .btn:not(.primary) { background: linear-gradient(165deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, .05) 30%, rgba(255, 255, 255, .10)); border-color: transparent; }
 body.vz .dlg canvas.lens { display: none; }
 
-/* domů: název je součástí obrazu, pod ním nabídka ve dvou sloupcích */
+/* domů: název je součástí obrazu, pod ním nabídka pod sebou */
 body.vz .home { padding-top: 0; }
 body.vz .home .hero { flex: none; min-height: 0; height: calc(var(--dom) - var(--safe-t)); }
 body.vz .home .hero > .board, body.vz .home .hero p, body.vz .home .hero .ver { display: none; }
 body.vz .home .hero h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 body.vz-arena { --dom: 66dvh; }
-body.vz .menu { grid-template-columns: 1fr 1fr; }
-body.vz .menu > .btn.primary, body.vz .menu > .row, body.vz .menu > .siroke { grid-column: 1 / -1; }
-body.vz .menu .btn > svg.i { display: none; }
-body.vz .menu .btn { min-height: 64px; padding: 8px 18px; gap: 6px; line-height: 1.2; justify-content: space-between; font-size: 16.5px; }
-body.vz .menu > .btn.primary { justify-content: center; font-size: 22px; min-height: 68px; border-radius: 16px; }
-body.vz .menu .btn .ok, body.vz .menu .btn .warn { font-size: 13px; flex: none; } body.vz .menu .btn .ok svg { width: 20px; height: 20px; }
-body.vz .menu .row .btn { justify-content: flex-start; }
+body.vz .menu > .btn.primary { font-size: 20px; min-height: 60px; }
 .home .ver2 { display: none; } body.vz .home .ver2 { display: block; text-align: center; margin-top: 16px; font-size: 12px; color: var(--mut); text-shadow: 0 1px 3px #000; }
 
 /* hra: skutečný terč z 3D, v Aréně se světelným kruhem */
@@ -74,4 +68,5 @@ body.vz .overlay.vyhra .winner .wn { font-size: 40px; line-height: 1.1; color: #
 #uvod video, #uvod img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
 @media (min-aspect-ratio: 3/4) { #uvod video, #uvod img { object-fit: contain; } }
 #uvod button { position: absolute; bottom: calc(18px + var(--safe-b)); height: 46px; padding: 0 18px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, .25); background: rgba(5, 20, 15, .72); color: #fff; font-weight: 600; font-size: 16px; }
+#uvod button[hidden] { display: none; } #uvod .upl { left: 50%; bottom: 46%; transform: translateX(-50%); height: 58px; padding: 0 28px; font-size: 19px; background: rgba(14, 128, 52, .9); }
 #uvod .usk { right: 16px; } #uvod .uzv { left: 16px; }

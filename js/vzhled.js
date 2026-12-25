@@ -1,6 +1,6 @@
 // Vzhled aplikace (Aréna, Původní) a úvodní video.
 import { setBoardImage } from './board.js';
-const G = 'gfx/', V = '?v=73';
+const G = 'gfx/', V = '?v=74';
 export const LOOKS = [['arena', 'Aréna'], ['puvodni', 'Původní']];
 let look = 'puvodni', amb = null;
 export function setLook(k, ambient) {
@@ -28,25 +28,36 @@ export function placeScene() {
 }
 addEventListener('resize', () => placeScene());
 
-// úvodní video: bez zvuku samo, klepnutím se zvuk zapne; při jakékoli potíži se přeskočí
+// Úvodní video. Hraje přímo z adresy (na iPhonu nejspolehlivější), bez zvuku samo. Když ho telefon sám spustit nesmí
+// (režim nízké spotřeby, omezený pohyb), nabídne tlačítko. Výsledek se uloží, ukazuje ho Nastavení.
 let playing = false;
-export function playIntro(sound = false) {
+export const introState = () => { try { return localStorage.getItem('sipky.intro') || ''; } catch { return ''; } };
+const note = t => { try { localStorage.setItem('sipky.intro', t); } catch { } };
+export function playIntro(sound = false, manual = false) {
   if (playing) return Promise.resolve(); playing = true;
   return new Promise(res => {
     const el = document.createElement('div'); el.id = 'uvod';
-    el.innerHTML = `<img src="${G}uvod_arena.jpg${V}" alt=""><button class="uzv" type="button">Zapnout zvuk</button><button class="usk" type="button">Přeskočit</button>`;
+    el.innerHTML = `<video playsinline webkit-playsinline ${sound ? '' : 'muted'} preload="auto" poster="${G}uvod_arena.jpg${V}"></video><button class="upl" type="button" hidden>Spustit video</button><button class="uzv" type="button" hidden>Zapnout zvuk</button><button class="usk" type="button">Přeskočit</button>`;
     document.body.appendChild(el);
-    const v = document.createElement('video'); v.muted = !sound; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto';
-    const zv = el.querySelector('.uzv'); zv.hidden = sound;
-    let done = false, url = null, wait = setTimeout(() => end(), 9000);
-    const end = () => { if (done) return; done = true; playing = false; clearTimeout(wait); v.pause(); el.classList.add('pryc'); setTimeout(() => { el.remove(); if (url) URL.revokeObjectURL(url); }, 400); res(); };
-    el.querySelector('.usk').onclick = end; v.onended = end; v.onerror = end;
+    const src = `${G}uvod_arena.mp4${V}`, q = c => el.querySelector(c), v = q('video'), pl = q('.upl'), zv = q('.uzv');
+    v.muted = !sound;
+    let done = false, wait = 0, ran = false, url = null, blob = false;
+    const end = why => { if (done) return; done = true; playing = false; clearTimeout(wait); if (why) note(why); v.pause(); el.classList.add('pryc'); setTimeout(() => { el.remove(); if (url) URL.revokeObjectURL(url); }, 400); res(); };
+    const later = (f, ms) => { clearTimeout(wait); wait = setTimeout(f, ms); };
+    const ask = why => { if (done || ran) return; note(why); pl.hidden = false; later(() => end(), 12000); };
+    const go = () => v.play().catch(e => { if (e && e.name === 'NotAllowedError') ask('telefon nedovolil samospuštění'); });
+    v.onplaying = () => { ran = true; pl.hidden = true; zv.hidden = !v.muted; note('přehrálo se'); later(() => end(), 14000); };
+    v.onended = () => end();
+    v.onerror = () => { // přímé přehrání selhalo: ještě jednou ze staženého souboru
+      const c = v.error ? v.error.code : 0; if (done) return; if (blob) return end(`chyba přehrávače ${c}`); blob = true;
+      fetch(src).then(r => r.ok ? r.blob() : Promise.reject(r.status)).then(b => { if (done) return; url = URL.createObjectURL(b); v.src = url; go(); }).catch(x => end(`video se nestáhlo (${x && x.message || x})`));
+    };
+    q('.usk').onclick = () => end();
+    pl.onclick = () => { v.muted = false; pl.hidden = true; later(() => end('po klepnutí se nerozjelo'), 12000); go(); };
     zv.onclick = () => { v.muted = false; zv.hidden = true; };
-    v.onplaying = () => { clearTimeout(wait); wait = setTimeout(end, 14000); };
-    if (sound) v.play().catch(() => { }); // iPhone: přehrávání se zvukem se musí odemknout hned při klepnutí
-    fetch(`${G}uvod_arena.mp4${V}`).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => {
-      if (done) return; url = URL.createObjectURL(b); v.src = url; el.insertBefore(v, zv);
-      v.play().catch(() => { v.muted = true; zv.hidden = false; v.play().catch(end); });
-    }).catch(end);
+    v.src = src;
+    if (manual) return ask('omezený pohyb v iPhonu, čeká na klepnutí');
+    later(() => ask('video se dlouho nenačetlo'), 7000);
+    go();
   });
 }
